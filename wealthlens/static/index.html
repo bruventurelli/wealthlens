@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WealthLens | Otimização de Carteiras &amp; Suitability</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>WealthLens</h1>
+      <p>Alocação Quantitativa (Markowitz) &amp; Suitability ANCORD</p>
+    </div>
+    <span class="badge">SQL + FastAPI + JS</span>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <h2>Parâmetros da Carteira</h2>
+      <form id="optimize-form" class="form-grid">
+        <label>
+          Ativos (separados por vírgula)
+          <input type="text" id="tickers" value="PETR4.SA, VALE3.SA, ITUB4.SA, BOVA11.SA" required />
+        </label>
+        <label>
+          Taxa Livre de Risco (% a.a.)
+          <input type="number" id="rf" step="0.1" value="10.5" required />
+        </label>
+        <label>
+          Perfil do Investidor (Suitability)
+          <select id="profile"></select>
+        </label>
+        <button type="submit" id="btn-run">Otimizar &amp; Salvar no SQL</button>
+      </form>
+      <p id="profile-desc" class="muted"></p>
+    </section>
+
+    <section class="kpi-grid">
+      <div class="card kpi"><span>Retorno Esperado</span><strong id="kpi-return">—</strong></div>
+      <div class="card kpi"><span>Volatilidade Anual</span><strong id="kpi-vol">—</strong></div>
+      <div class="card kpi"><span>Índice de Sharpe</span><strong id="kpi-sharpe">—</strong></div>
+      <div class="card kpi"><span>Drawdown Máx. Bench</span><strong id="kpi-dd">—</strong></div>
+    </section>
+
+    <section class="two-col">
+      <div class="card">
+        <h2>Fronteira Eficiente (Monte Carlo vs. Ótimo)</h2>
+        <canvas id="frontier-canvas" width="520" height="300"></canvas>
+      </div>
+      <div class="card">
+        <h2>Alocação Otimizada</h2>
+        <div id="weights-bars" class="bars"></div>
+        <div id="suitability-box" class="callout"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Histórico de Simulações (SQLite)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th><th>Data (UTC)</th><th>Perfil</th><th>Fonte</th>
+              <th>Retorno</th><th>Volatilidade</th><th>Sharpe</th><th>Pesos</th>
+            </tr>
+          </thead>
+          <tbody id="history-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
