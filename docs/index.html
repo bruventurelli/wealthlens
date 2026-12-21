@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WealthLens | Otimização de Carteiras &amp; Suitability</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>WealthLens</h1>
+      <p>Alocação Quantitativa (Markowitz) &amp; Suitability ANCORD</p>
+    </div>
+    <div class="topbar-meta">
+      <span class="badge" id="mode-badge">GitHub Pages + Local Store</span>
+      <div class="export-group">
+        <button type="button" class="ghost-btn" id="btn-export-json">JSON</button>
+        <button type="button" class="ghost-btn" id="btn-export-csv">CSV</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div class="card-head">
+        <h2>Parâmetros da Carteira</h2>
+        <span class="muted-tag" id="source-tag">Motor: Markowitz JS (Offline/Pages)</span>
+      </div>
+
+      <form id="optimize-form" class="form-grid">
+        <label class="span-2">
+          Ativos (separados por vírgula)
+          <input type="text" id="tickers" value="PETR4.SA, VALE3.SA, ITUB4.SA, BOVA11.SA" required />
+        </label>
+        <label>
+          Taxa Livre de Risco (% a.a.)
+          <input type="number" id="rf" step="0.1" min="0" max="100" value="10.5" required />
+        </label>
+
+        <div class="span-full suitability-wrap">
+          <span class="field-label">Perfil do Investidor (Suitability — Tap Pill Glide)</span>
+          <div class="pill-track" role="tablist" aria-label="Perfil de Suitability" id="profile-pills">
+            <div class="pill-glider" id="pill-glider"></div>
+            <button type="button" class="pill-btn" data-profile="Conservador" role="tab" aria-selected="false">Conservador</button>
+            <button type="button" class="pill-btn is-active" data-profile="Moderado" role="tab" aria-selected="true">Moderado</button>
+            <button type="button" class="pill-btn" data-profile="Arrojado" role="tab" aria-selected="false">Arrojado</button>
+          </div>
+          <p id="profile-desc" class="muted"></p>
+        </div>
+
+        <div class="actions-row span-full">
+          <button type="submit" id="btn-run" class="primary-btn">
+            <span class="btn-label">Otimizar &amp; Salvar</span>
+            <span class="btn-progress" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" id="btn-hold-clear" class="danger-hold-btn" aria-label="Segure para limpar histórico">
+            <span class="hold-fill" id="hold-fill"></span>
+            <span class="hold-text">Segure 1.2s p/ Limpar Histórico</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="kpi-grid" id="kpi-grid">
+      <div class="card kpi">
+        <span>Retorno Esperado</span>
+        <strong id="kpi-return" class="skeleton-text">—</strong>
+      </div>
+      <div class="card kpi">
+        <span>Volatilidade Anual</span>
+        <strong id="kpi-vol" class="skeleton-text">—</strong>
+      </div>
+      <div class="card kpi">
+        <span>Índice de Sharpe</span>
+        <strong id="kpi-sharpe" class="skeleton-text">—</strong>
+      </div>
+      <div class="card kpi">
+        <span>Drawdown Máx. Bench</span>
+        <strong id="kpi-dd" class="skeleton-text is-ruby">—</strong>
+      </div>
+    </section>
+
+    <section class="two-col">
+      <div class="card">
+        <div class="card-head">
+          <h2>Fronteira Eficiente (Monte Carlo vs. Ótimo)</h2>
+          <span class="legend"><i class="dot-ruby"></i> Carteiras <i class="dot-green"></i> Ótimo</span>
+        </div>
+        <div class="canvas-reveal" id="canvas-reveal">
+          <canvas id="frontier-canvas" width="640" height="340"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Alocação Otimizada</h2>
+        <div id="weights-bars" class="bars">
+          <div class="skeleton-bar"></div>
+          <div class="skeleton-bar"></div>
+          <div class="skeleton-bar"></div>
+        </div>
+        <div id="suitability-box" class="callout"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Histórico de Simulações</h2>
+        <span class="muted-tag" id="storage-label">Persistência local</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Data</th>
+              <th>Perfil</th>
+              <th>Fonte</th>
+              <th>Retorno</th>
+              <th>Vol.</th>
+              <th>Sharpe</th>
+              <th>Pesos</th>
+            </tr>
+          </thead>
+          <tbody id="history-body">
+            <tr><td colspan="8"><div class="skeleton-bar"></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="claude-signature">
+      bruno venturelli brasília 2026
+    </footer>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
