@@ -3,111 +3,139 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WealthLens | Otimização de Carteiras &amp; Suitability</title>
+  <title>WealthLens | Private Allocation &amp; Suitability</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap"
+    rel="stylesheet"
+  />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <h1>WealthLens</h1>
-      <p>Alocação Quantitativa (Markowitz) &amp; Suitability ANCORD</p>
-    </div>
-    <div class="topbar-meta">
-      <span class="badge" id="mode-badge">GitHub Pages + Local Store</span>
-      <div class="export-group">
-        <button type="button" class="ghost-btn" id="btn-export-json">JSON</button>
-        <button type="button" class="ghost-btn" id="btn-export-csv">CSV</button>
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-emblem" aria-hidden="true">WL</span>
+        <div>
+          <h1>WealthLens</h1>
+          <p>Alocação Quantitativa &amp; Suitability Institucional</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="status-pill" id="mode-badge">GitHub Pages</span>
+        <button type="button" class="btn-secondary" id="btn-export-json">Exportar JSON</button>
+        <button type="button" class="btn-secondary" id="btn-export-csv">Exportar CSV</button>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="card">
-      <div class="card-head">
-        <h2>Parâmetros da Carteira</h2>
-        <span class="muted-tag" id="source-tag">Motor: Markowitz JS (Offline/Pages)</span>
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">Parâmetros da Carteira</p>
+          <h2>Configuração de Mandato</h2>
+        </div>
+        <span class="meta-label" id="source-tag">Motor Markowitz JS</span>
       </div>
 
       <form id="optimize-form" class="form-grid">
-        <label class="span-2">
-          Ativos (separados por vírgula)
+        <label class="field span-2">
+          <span>Ativos (separados por vírgula)</span>
           <input type="text" id="tickers" value="PETR4.SA, VALE3.SA, ITUB4.SA, BOVA11.SA" required />
         </label>
-        <label>
-          Taxa Livre de Risco (% a.a.)
+
+        <label class="field">
+          <span>Taxa Livre de Risco (% a.a.)</span>
           <input type="number" id="rf" step="0.1" min="0" max="100" value="10.5" required />
         </label>
 
-        <div class="span-full suitability-wrap">
-          <span class="field-label">Perfil do Investidor (Suitability — Tap Pill Glide)</span>
-          <div class="pill-track" role="tablist" aria-label="Perfil de Suitability" id="profile-pills">
+        <div class="field span-full">
+          <span class="field-title">Perfil do Investidor (Suitability)</span>
+          <div class="pill-track" role="tablist" aria-label="Perfil de Suitability">
             <div class="pill-glider" id="pill-glider"></div>
             <button type="button" class="pill-btn" data-profile="Conservador" role="tab" aria-selected="false">Conservador</button>
             <button type="button" class="pill-btn is-active" data-profile="Moderado" role="tab" aria-selected="true">Moderado</button>
             <button type="button" class="pill-btn" data-profile="Arrojado" role="tab" aria-selected="false">Arrojado</button>
           </div>
-          <p id="profile-desc" class="muted"></p>
+          <p id="profile-desc" class="helper-text"></p>
         </div>
 
         <div class="actions-row span-full">
-          <button type="submit" id="btn-run" class="primary-btn">
-            <span class="btn-label">Otimizar &amp; Salvar</span>
+          <button type="submit" id="btn-run" class="btn-primary">
+            <span class="btn-label">Calcular Alocação</span>
             <span class="btn-progress" aria-hidden="true"></span>
           </button>
 
-          <button type="button" id="btn-hold-clear" class="danger-hold-btn" aria-label="Segure para limpar histórico">
+          <button type="button" id="btn-hold-clear" class="btn-hold" aria-label="Segure por 1.2 segundos para limpar histórico">
             <span class="hold-fill" id="hold-fill"></span>
-            <span class="hold-text">Segure 1.2s p/ Limpar Histórico</span>
+            <span class="hold-text">Manter pressionado para limpar histórico</span>
           </button>
         </div>
       </form>
     </section>
 
     <section class="kpi-grid" id="kpi-grid">
-      <div class="card kpi">
+      <article class="panel kpi">
         <span>Retorno Esperado</span>
         <strong id="kpi-return" class="skeleton-text">—</strong>
-      </div>
-      <div class="card kpi">
+      </article>
+      <article class="panel kpi">
         <span>Volatilidade Anual</span>
         <strong id="kpi-vol" class="skeleton-text">—</strong>
-      </div>
-      <div class="card kpi">
+      </article>
+      <article class="panel kpi">
         <span>Índice de Sharpe</span>
         <strong id="kpi-sharpe" class="skeleton-text">—</strong>
-      </div>
-      <div class="card kpi">
-        <span>Drawdown Máx. Bench</span>
-        <strong id="kpi-dd" class="skeleton-text is-ruby">—</strong>
-      </div>
+      </article>
+      <article class="panel kpi">
+        <span>Drawdown Máx. Benchmark</span>
+        <strong id="kpi-dd" class="skeleton-text is-risk">—</strong>
+      </article>
     </section>
 
-    <section class="two-col">
-      <div class="card">
-        <div class="card-head">
-          <h2>Fronteira Eficiente (Monte Carlo vs. Ótimo)</h2>
-          <span class="legend"><i class="dot-ruby"></i> Carteiras <i class="dot-green"></i> Ótimo</span>
+    <section class="split-grid">
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Simulação</p>
+            <h2>Fronteira Eficiente</h2>
+          </div>
+          <div class="legend">
+            <span><i class="swatch swatch-ruby"></i> Carteiras</span>
+            <span><i class="swatch swatch-emerald"></i> Ótimo</span>
+          </div>
         </div>
         <div class="canvas-reveal" id="canvas-reveal">
-          <canvas id="frontier-canvas" width="640" height="340"></canvas>
+          <canvas id="frontier-canvas" width="680" height="340"></canvas>
         </div>
-      </div>
+      </article>
 
-      <div class="card">
-        <h2>Alocação Otimizada</h2>
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Composição</p>
+            <h2>Alocação Otimizada</h2>
+          </div>
+        </div>
         <div id="weights-bars" class="bars">
           <div class="skeleton-bar"></div>
           <div class="skeleton-bar"></div>
           <div class="skeleton-bar"></div>
         </div>
-        <div id="suitability-box" class="callout"></div>
-      </div>
+        <div id="suitability-box" class="mandate-note"></div>
+      </article>
     </section>
 
-    <section class="card">
-      <div class="card-head">
-        <h2>Histórico de Simulações</h2>
-        <span class="muted-tag" id="storage-label">Persistência local</span>
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">Registro</p>
+          <h2>Histórico de Simulações</h2>
+        </div>
+        <span class="meta-label" id="storage-label">Armazenamento local</span>
       </div>
       <div class="table-wrap">
         <table>
@@ -130,7 +158,7 @@
       </div>
     </section>
 
-    <footer class="claude-signature">
+    <footer class="signature">
       bruno venturelli brasília 2026
     </footer>
   </main>

@@ -3,21 +3,21 @@ const STORAGE_KEY = "wealthlens_v3_history";
 const PROFILES = {
   Conservador: {
     name: "Conservador",
-    description: "Baixa tolerância a risco; foco em preservação de capital e liquidez.",
+    description: "Preservação de capital, baixa tolerância a oscilações e liquidez prioritária.",
     target_rf_pct: 75,
     target_rv_pct: 25,
     tilt: 0.45,
   },
   Moderado: {
     name: "Moderado",
-    description: "Tolerância moderada; equilíbrio entre renda, proteção inflacionária e crescimento.",
+    description: "Equilíbrio entre renda recorrente, proteção real e crescimento de longo prazo.",
     target_rf_pct: 50,
     target_rv_pct: 50,
     tilt: 1.0,
   },
   Arrojado: {
     name: "Arrojado",
-    description: "Alta tolerância a volatilidade; horizonte longo e foco em acumulação.",
+    description: "Horizonte estendido com maior exposição a risco de mercado para ganho composto.",
     target_rf_pct: 20,
     target_rv_pct: 80,
     tilt: 1.45,
@@ -33,14 +33,14 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.add("is-visible");
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.remove("is-visible"), 2600);
+  showToast._t = setTimeout(() => el.classList.remove("is-visible"), 2500);
 }
 
 function setLoadingState(isLoading) {
   const btn = document.getElementById("btn-run");
   btn.disabled = isLoading;
   btn.classList.toggle("is-loading", isLoading);
-  btn.querySelector(".btn-label").textContent = isLoading ? "Otimizando..." : "Otimizar & Salvar";
+  btn.querySelector(".btn-label").textContent = isLoading ? "Calculando..." : "Calcular Alocação";
 
   ["kpi-return", "kpi-vol", "kpi-sharpe", "kpi-dd"].forEach((id) => {
     document.getElementById(id).classList.toggle("is-loading", isLoading);
@@ -55,12 +55,11 @@ function syncPillGlider() {
     p.classList.toggle("is-active", active);
     p.setAttribute("aria-selected", String(active));
   });
-  const glider = document.getElementById("pill-glider");
-  glider.style.transform = `translateX(${idx * 100}%)`;
+  document.getElementById("pill-glider").style.transform = `translateX(${idx * 100}%)`;
 
   const meta = PROFILES[currentProfile];
   document.getElementById("profile-desc").textContent =
-    `${meta.description} (Alvo: ${meta.target_rf_pct}% Renda Fixa / ${meta.target_rv_pct}% Renda Variável)`;
+    `${meta.description} Mandato de referência: ${meta.target_rf_pct}% Renda Fixa / ${meta.target_rv_pct}% Renda Variável.`;
 }
 
 function seededRand(seed) {
@@ -128,9 +127,10 @@ function drawFrontier(points, optPoint) {
     const ctx = canvas.getContext("2d");
     const w = canvas.width;
     const h = canvas.height;
-    const pad = 42;
+    const pad = 44;
 
-    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, w, h);
     if (!points.length) return;
 
     const vols = points.map((p) => p.volatility);
@@ -143,8 +143,8 @@ function drawFrontier(points, optPoint) {
     const toX = (v) => pad + ((v - minX) / (maxX - minX || 1)) * (w - pad * 2);
     const toY = (r) => h - pad - ((r - minY) / (maxY - minY || 1)) * (h - pad * 2);
 
-    ctx.strokeStyle = "#004225";
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "#232d28";
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(pad, pad / 2);
     ctx.lineTo(pad, h - pad);
@@ -152,23 +152,23 @@ function drawFrontier(points, optPoint) {
     ctx.stroke();
 
     points.forEach((p) => {
-      ctx.fillStyle = "rgba(153, 0, 67, 0.72)";
+      ctx.fillStyle = "#990043";
       ctx.beginPath();
-      ctx.arc(toX(p.volatility), toY(p.return), 2.7, 0, Math.PI * 2);
+      ctx.arc(toX(p.volatility), toY(p.return), 2.3, 0, Math.PI * 2);
       ctx.fill();
     });
 
     if (optPoint) {
       const ox = toX(optPoint.volatility);
       const oy = toY(optPoint.expected_return ?? optPoint.return);
-      ctx.fillStyle = "rgba(0, 153, 86, 0.30)";
+      ctx.fillStyle = "#004225";
       ctx.beginPath();
-      ctx.arc(ox, oy, 13, 0, Math.PI * 2);
+      ctx.arc(ox, oy, 11, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = "#009956";
       ctx.beginPath();
-      ctx.arc(ox, oy, 6, 0, Math.PI * 2);
+      ctx.arc(ox, oy, 5.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -192,7 +192,7 @@ function renderWeights(weights, profile) {
 
   document.getElementById("suitability-box").innerHTML = `
     <strong>Enquadramento ${profile.name}:</strong>
-    ${profile.target_rf_pct}% Renda Fixa + ${profile.target_rv_pct}% Renda Variável.
+    ${profile.target_rf_pct}% Renda Fixa e ${profile.target_rv_pct}% Renda Variável.
   `;
 }
 
@@ -213,7 +213,7 @@ function saveLocalHistory(entry) {
 function renderHistory(rows) {
   const tbody = document.getElementById("history-body");
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="muted">Nenhuma simulação salva ainda.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="meta-label">Nenhuma simulação salva.</td></tr>`;
     return;
   }
   tbody.innerHTML = rows
@@ -283,11 +283,11 @@ function setupHoldToConfirm() {
         try {
           await fetch("/api/history", { method: "DELETE" });
         } catch {
-          // ignora se estiver em modo estático
+          // modo estático
         }
       }
       await refreshHistory();
-      showToast("Histórico limpo com sucesso.");
+      showToast("Histórico limpo.");
       resetHold();
     }, duration);
   };
@@ -298,7 +298,7 @@ function setupHoldToConfirm() {
     fill.style.width = "0%";
   };
 
-  ["pointerdown"].forEach((ev) => btn.addEventListener(ev, startHold));
+  btn.addEventListener("pointerdown", startHold);
   ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => btn.addEventListener(ev, resetHold));
 }
 
@@ -312,7 +312,7 @@ document.querySelectorAll(".pill-btn").forEach((pill) => {
 document.getElementById("btn-export-json").addEventListener("click", () => {
   if (!lastExportPayload) return;
   downloadFile("wealthlens-simulacao.json", JSON.stringify(lastExportPayload, null, 2), "application/json");
-  showToast("Exportado JSON.");
+  showToast("JSON exportado.");
 });
 
 document.getElementById("btn-export-csv").addEventListener("click", () => {
@@ -320,7 +320,7 @@ document.getElementById("btn-export-csv").addEventListener("click", () => {
   const lines = ["ticker,weight"];
   Object.entries(lastExportPayload.weights).forEach(([k, v]) => lines.push(`${k},${v}`));
   downloadFile("wealthlens-alocacao.csv", lines.join("\n"), "text/csv;charset=utf-8;");
-  showToast("Exportado CSV.");
+  showToast("CSV exportado.");
 });
 
 document.getElementById("optimize-form").addEventListener("submit", async (e) => {
@@ -353,8 +353,8 @@ document.getElementById("optimize-form").addEventListener("submit", async (e) =>
 
   if (!data) {
     data = optimizeClientSide(tickers.length >= 2 ? tickers : ["PETR4.SA", "VALE3.SA"], rf, currentProfile);
-    document.getElementById("mode-badge").textContent = "GitHub Pages + Local Store";
-    document.getElementById("source-tag").textContent = "Motor: Markowitz JS (Offline/Pages)";
+    document.getElementById("mode-badge").textContent = "GitHub Pages";
+    document.getElementById("source-tag").textContent = "Motor Markowitz JS";
     saveLocalHistory({
       id: Math.floor(Math.random() * 900 + 100),
       created_at: new Date().toISOString().slice(0, 16).replace("T", " "),
@@ -377,7 +377,7 @@ document.getElementById("optimize-form").addEventListener("submit", async (e) =>
   renderWeights(data.weights, data.profile);
   await refreshHistory();
   setLoadingState(false);
-  showToast("Simulação concluída.");
+  showToast("Alocação atualizada.");
 });
 
 (async function init() {
