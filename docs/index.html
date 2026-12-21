@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WealthLens | Private Allocation &amp; Suitability</title>
+  <title>WealthLens | Otimização de Carteiras &amp; Suitability</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -19,7 +19,7 @@
         <span class="brand-emblem" aria-hidden="true">WL</span>
         <div>
           <h1>WealthLens</h1>
-          <p>Alocação Quantitativa &amp; Suitability Institucional</p>
+          <p>Otimização de Carteiras (Markowitz) &amp; Suitability ANCORD</p>
         </div>
       </div>
 
@@ -35,8 +35,8 @@
     <section class="panel">
       <div class="panel-head">
         <div>
-          <p class="eyebrow">Parâmetros da Carteira</p>
-          <h2>Configuração de Mandato</h2>
+          <p class="eyebrow">Simulação</p>
+          <h2>Parâmetros da Carteira</h2>
         </div>
         <span class="meta-label" id="source-tag">Motor Markowitz JS</span>
       </div>
@@ -65,13 +65,13 @@
 
         <div class="actions-row span-full">
           <button type="submit" id="btn-run" class="btn-primary">
-            <span class="btn-label">Calcular Alocação</span>
+            <span class="btn-label">Otimizar &amp; Salvar</span>
             <span class="btn-progress" aria-hidden="true"></span>
           </button>
 
           <button type="button" id="btn-hold-clear" class="btn-hold" aria-label="Segure por 1.2 segundos para limpar histórico">
             <span class="hold-fill" id="hold-fill"></span>
-            <span class="hold-text">Manter pressionado para limpar histórico</span>
+            <span class="hold-text">Segure 1.2s para limpar histórico</span>
           </button>
         </div>
       </form>
@@ -92,7 +92,7 @@
       </article>
       <article class="panel kpi">
         <span>Drawdown Máx. Benchmark</span>
-        <strong id="kpi-dd" class="skeleton-text is-risk">—</strong>
+        <strong id="kpi-dd" class="skeleton-text is-muted-kpi">—</strong>
       </article>
     </section>
 
@@ -100,12 +100,12 @@
       <article class="panel">
         <div class="panel-head">
           <div>
-            <p class="eyebrow">Simulação</p>
+            <p class="eyebrow">Risco &times; Retorno</p>
             <h2>Fronteira Eficiente</h2>
           </div>
           <div class="legend">
-            <span><i class="swatch swatch-ruby"></i> Carteiras</span>
-            <span><i class="swatch swatch-emerald"></i> Ótimo</span>
+            <span><i class="swatch swatch-beige"></i> Carteiras simuladas</span>
+            <span><i class="swatch swatch-emerald"></i> Carteira ótima</span>
           </div>
         </div>
         <div class="canvas-reveal" id="canvas-reveal">
@@ -116,7 +116,7 @@
       <article class="panel">
         <div class="panel-head">
           <div>
-            <p class="eyebrow">Composição</p>
+            <p class="eyebrow">Distribuição</p>
             <h2>Alocação Otimizada</h2>
           </div>
         </div>

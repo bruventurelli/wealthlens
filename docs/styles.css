@@ -1,17 +1,15 @@
 :root {
-  --bg-canvas: #000000;
-  --bg-panel: #0d1210;
-  --bg-elevated: #141c18;
-  --bg-forest: #004225;
-  --accent-emerald: #009956;
-  --bg-wine: #42001d;
-  --accent-ruby: #990043;
+  /* Paleta sólida exclusiva: Verdes, Preto e Bege Editorial */
+  --bg-canvas: #F3EFE6;
+  --bg-surface: #FAF8F3;
+  --bg-beige-alt: #E7E0D2;
+  --border-beige: #CFC6B4;
 
-  --border-subtle: #232d28;
-  --border-forest: #004225;
-  --text-primary: #f5f7f6;
-  --text-secondary: #b4c0ba;
-  --text-muted: #7f8d86;
+  --green-deep: #004225;
+  --green-emerald: #009956;
+  --ink-black: #000000;
+  --ink-secondary: #333A36;
+  --ink-muted: #5C6660;
 
   --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
   --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -32,7 +30,7 @@ body {
   margin: 0;
   padding: 0;
   background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  color: var(--ink-black);
   font-family: var(--font-sans);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -40,8 +38,8 @@ body {
 
 /* Cabeçalho institucional sólido */
 .topbar {
-  background-color: var(--bg-panel);
-  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--green-deep);
+  border-bottom: 2px solid var(--green-emerald);
   position: sticky;
   top: 0;
   z-index: 30;
@@ -68,10 +66,11 @@ body {
   width: 40px;
   height: 40px;
   border-radius: var(--radius-control);
-  background-color: var(--bg-forest);
-  border: 1px solid var(--accent-emerald);
-  color: var(--text-primary);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--green-emerald);
+  color: var(--green-deep);
   font-family: var(--font-serif);
+  font-weight: 500;
   font-size: 1rem;
   letter-spacing: 0.04em;
   display: grid;
@@ -85,13 +84,13 @@ body {
   font-weight: 500;
   font-size: 1.45rem;
   letter-spacing: -0.01em;
-  color: var(--text-primary);
+  color: var(--bg-surface);
 }
 
 .brand p {
   margin: 0.1rem 0 0;
   font-size: 0.82rem;
-  color: var(--text-secondary);
+  color: var(--bg-beige-alt);
 }
 
 .topbar-actions {
@@ -102,30 +101,32 @@ body {
 }
 
 .status-pill {
-  background-color: var(--bg-forest);
-  color: var(--text-primary);
-  border: 1px solid var(--bg-forest);
+  background-color: var(--ink-black);
+  color: var(--bg-surface);
+  border: 1px solid var(--green-emerald);
   border-radius: var(--radius-control);
-  padding: 0.42rem 0.75rem;
+  padding: 0.42rem 0.78rem;
   font-size: 0.78rem;
   font-weight: 500;
 }
 
 .btn-secondary {
-  background-color: var(--bg-elevated);
-  color: var(--text-primary);
-  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--green-deep);
+  border: 1px solid var(--border-beige);
   border-radius: var(--radius-control);
   padding: 0.46rem 0.85rem;
+  font-family: var(--font-sans);
   font-size: 0.82rem;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
 .btn-secondary:hover {
-  background-color: var(--bg-forest);
-  border-color: var(--accent-emerald);
+  background-color: var(--green-emerald);
+  color: var(--bg-surface);
+  border-color: var(--green-emerald);
 }
 
 /* Layout principal */
@@ -138,8 +139,8 @@ body {
 }
 
 .panel {
-  background-color: var(--bg-panel);
-  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-beige);
   border-radius: var(--radius-panel);
   padding: 1.4rem 1.5rem;
 }
@@ -152,29 +153,30 @@ body {
   gap: 0.75rem;
   margin-bottom: 1.15rem;
   padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-beige);
 }
 
 .eyebrow {
   margin: 0 0 0.15rem;
   font-size: 0.72rem;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--accent-emerald);
+  color: var(--green-emerald);
 }
 
 .panel-head h2 {
   margin: 0;
   font-family: var(--font-serif);
-  font-weight: 400;
+  font-weight: 500;
   font-size: 1.32rem;
-  color: var(--text-primary);
+  color: var(--green-deep);
 }
 
 .meta-label {
   font-size: 0.8rem;
-  color: var(--text-muted);
+  color: var(--ink-muted);
+  font-weight: 500;
 }
 
 .legend {
@@ -182,7 +184,7 @@ body {
   align-items: center;
   gap: 1rem;
   font-size: 0.8rem;
-  color: var(--text-secondary);
+  color: var(--ink-secondary);
 }
 
 .swatch {
@@ -193,8 +195,13 @@ body {
   margin-right: 0.35rem;
 }
 
-.swatch-ruby { background-color: var(--accent-ruby); }
-.swatch-emerald { background-color: var(--accent-emerald); }
+.swatch-beige {
+  background-color: var(--green-deep);
+}
+
+.swatch-emerald {
+  background-color: var(--green-emerald);
+}
 
 /* Formulário */
 .form-grid {
@@ -215,26 +222,27 @@ body {
 .field > span,
 .field-title {
   font-size: 0.78rem;
-  font-weight: 500;
-  color: var(--text-secondary);
+  font-weight: 600;
+  color: var(--ink-secondary);
 }
 
 input {
   width: 100%;
   background-color: var(--bg-canvas);
-  color: var(--text-primary);
-  border: 1px solid var(--border-subtle);
+  color: var(--ink-black);
+  border: 1px solid var(--border-beige);
   border-radius: var(--radius-control);
   padding: 0.72rem 0.9rem;
   font-family: var(--font-sans);
   font-size: 0.94rem;
   font-variant-numeric: tabular-nums;
-  transition: border-color 0.2s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 input:focus {
   outline: none;
-  border-color: var(--accent-emerald);
+  background-color: var(--bg-surface);
+  border-color: var(--green-deep);
 }
 
 /* Tap Pill Glide sólido */
@@ -242,8 +250,8 @@ input:focus {
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  background-color: var(--bg-canvas);
-  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-beige-alt);
+  border: 1px solid var(--border-beige);
   border-radius: var(--radius-control);
   padding: 0.22rem;
 }
@@ -254,8 +262,7 @@ input:focus {
   bottom: 0.22rem;
   left: 0.22rem;
   width: calc((100% - 0.44rem) / 3);
-  background-color: var(--bg-forest);
-  border: 1px solid var(--accent-emerald);
+  background-color: var(--green-deep);
   border-radius: 4px;
   transition: transform 0.34s var(--ease-editorial);
   pointer-events: none;
@@ -266,24 +273,23 @@ input:focus {
   z-index: 1;
   background: transparent;
   border: none;
-  color: var(--text-muted);
+  color: var(--ink-secondary);
   font-family: var(--font-sans);
   font-size: 0.88rem;
-  font-weight: 500;
+  font-weight: 600;
   padding: 0.62rem 0.5rem;
   cursor: pointer;
   transition: color 0.2s ease;
 }
 
 .pill-btn.is-active {
-  color: var(--text-primary);
-  font-weight: 600;
+  color: var(--bg-surface);
 }
 
 .helper-text {
   margin: 0.2rem 0 0;
   font-size: 0.82rem;
-  color: var(--text-muted);
+  color: var(--ink-muted);
 }
 
 /* Botões sólidos */
@@ -298,20 +304,21 @@ input:focus {
   position: relative;
   overflow: hidden;
   min-width: 210px;
-  background-color: var(--accent-emerald);
-  color: var(--bg-canvas);
-  border: 1px solid var(--accent-emerald);
+  background-color: var(--green-deep);
+  color: var(--bg-surface);
+  border: 1px solid var(--green-deep);
   border-radius: var(--radius-control);
   padding: 0.78rem 1.35rem;
   font-family: var(--font-sans);
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background-color: #00b365;
+  background-color: var(--green-emerald);
+  border-color: var(--green-emerald);
 }
 
 .btn-primary:disabled {
@@ -324,7 +331,7 @@ input:focus {
   bottom: 0;
   height: 3px;
   width: 0;
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-surface);
   transition: width 0.45s var(--ease-editorial);
 }
 
@@ -335,14 +342,14 @@ input:focus {
 .btn-hold {
   position: relative;
   overflow: hidden;
-  background-color: var(--bg-wine);
-  color: var(--text-primary);
-  border: 1px solid var(--accent-ruby);
+  background-color: var(--bg-beige-alt);
+  color: var(--ink-black);
+  border: 1px solid var(--border-beige);
   border-radius: var(--radius-control);
   padding: 0.78rem 1.2rem;
   font-family: var(--font-sans);
   font-size: 0.86rem;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   user-select: none;
   touch-action: none;
@@ -352,7 +359,7 @@ input:focus {
   position: absolute;
   inset: 0 auto 0 0;
   width: 0;
-  background-color: var(--accent-ruby);
+  background-color: var(--green-emerald);
   transition: width linear;
 }
 
@@ -371,7 +378,8 @@ input:focus {
 .kpi span {
   display: block;
   font-size: 0.78rem;
-  color: var(--text-secondary);
+  font-weight: 600;
+  color: var(--ink-muted);
 }
 
 .kpi strong {
@@ -379,13 +387,13 @@ input:focus {
   margin-top: 0.45rem;
   font-family: var(--font-sans);
   font-size: 1.65rem;
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--accent-emerald);
+  color: var(--green-deep);
 }
 
-.kpi strong.is-risk {
-  color: var(--accent-ruby);
+.kpi strong.is-muted-kpi {
+  color: var(--ink-black);
 }
 
 /* Gráficos e alocação */
@@ -409,7 +417,7 @@ canvas {
   height: auto;
   display: block;
   background-color: var(--bg-canvas);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-beige);
   border-radius: var(--radius-control);
 }
 
@@ -428,18 +436,19 @@ canvas {
   display: flex;
   justify-content: space-between;
   font-variant-numeric: tabular-nums;
+  color: var(--ink-black);
 }
 
 .bar-track {
-  height: 8px;
-  background-color: var(--bg-canvas);
+  height: 9px;
+  background-color: var(--bg-beige-alt);
   border-radius: 2px;
   overflow: hidden;
 }
 
 .bar-fill {
   height: 100%;
-  background-color: var(--accent-emerald);
+  background-color: var(--green-deep);
   transition: width 0.5s var(--ease-editorial);
 }
 
@@ -447,13 +456,13 @@ canvas {
   margin-top: 1.25rem;
   padding: 0.9rem 1rem;
   background-color: var(--bg-canvas);
-  border-left: 3px solid var(--bg-forest);
-  border-top: 1px solid var(--border-subtle);
-  border-right: 1px solid var(--border-subtle);
-  border-bottom: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--green-deep);
+  border-top: 1px solid var(--border-beige);
+  border-right: 1px solid var(--border-beige);
+  border-bottom: 1px solid var(--border-beige);
   border-radius: 4px;
   font-size: 0.84rem;
-  color: var(--text-secondary);
+  color: var(--ink-secondary);
 }
 
 /* Skeleton sólido */
@@ -467,7 +476,7 @@ canvas {
 .skeleton-text.is-loading,
 .skeleton-bar {
   color: transparent;
-  background-color: var(--bg-elevated);
+  background-color: var(--bg-beige-alt);
   min-height: 1.65rem;
 }
 
@@ -477,7 +486,8 @@ canvas {
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
+  background-color: var(--bg-surface);
+  opacity: 0.45;
   animation: shimmer 1.2s infinite;
 }
 
@@ -502,15 +512,17 @@ th,
 td {
   text-align: left;
   padding: 0.72rem 0.65rem;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-beige);
+  color: var(--ink-black);
 }
 
 th {
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--text-muted);
-  font-weight: 600;
+  color: var(--green-deep);
+  font-weight: 700;
+  background-color: var(--bg-beige-alt);
 }
 
 /* Assinatura final discreta estilo Claude */
@@ -519,7 +531,7 @@ th {
   font-family: var(--font-serif);
   font-size: 0.74rem;
   letter-spacing: 0.03em;
-  color: var(--text-muted);
+  color: var(--ink-muted);
   padding: 1.5rem 0 0.5rem;
 }
 
@@ -529,9 +541,9 @@ th {
   right: 1.25rem;
   bottom: 1.25rem;
   z-index: 50;
-  background-color: var(--bg-forest);
-  color: var(--text-primary);
-  border: 1px solid var(--accent-emerald);
+  background-color: var(--green-deep);
+  color: var(--bg-surface);
+  border: 1px solid var(--green-emerald);
   border-radius: var(--radius-control);
   padding: 0.72rem 1rem;
   font-size: 0.84rem;

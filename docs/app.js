@@ -40,7 +40,7 @@ function setLoadingState(isLoading) {
   const btn = document.getElementById("btn-run");
   btn.disabled = isLoading;
   btn.classList.toggle("is-loading", isLoading);
-  btn.querySelector(".btn-label").textContent = isLoading ? "Calculando..." : "Calcular Alocação";
+  btn.querySelector(".btn-label").textContent = isLoading ? "Otimizando..." : "Otimizar & Salvar";
 
   ["kpi-return", "kpi-vol", "kpi-sharpe", "kpi-dd"].forEach((id) => {
     document.getElementById(id).classList.toggle("is-loading", isLoading);
@@ -59,7 +59,7 @@ function syncPillGlider() {
 
   const meta = PROFILES[currentProfile];
   document.getElementById("profile-desc").textContent =
-    `${meta.description} Mandato de referência: ${meta.target_rf_pct}% Renda Fixa / ${meta.target_rv_pct}% Renda Variável.`;
+    `${meta.description} Alocação alvo: ${meta.target_rf_pct}% Renda Fixa / ${meta.target_rv_pct}% Renda Variável.`;
 }
 
 function seededRand(seed) {
@@ -129,7 +129,7 @@ function drawFrontier(points, optPoint) {
     const h = canvas.height;
     const pad = 44;
 
-    ctx.fillStyle = "#000000";
+    ctx.fillStyle = "#F3EFE6";
     ctx.fillRect(0, 0, w, h);
     if (!points.length) return;
 
@@ -143,8 +143,8 @@ function drawFrontier(points, optPoint) {
     const toX = (v) => pad + ((v - minX) / (maxX - minX || 1)) * (w - pad * 2);
     const toY = (r) => h - pad - ((r - minY) / (maxY - minY || 1)) * (h - pad * 2);
 
-    ctx.strokeStyle = "#232d28";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#CFC6B4";
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(pad, pad / 2);
     ctx.lineTo(pad, h - pad);
@@ -152,18 +152,18 @@ function drawFrontier(points, optPoint) {
     ctx.stroke();
 
     points.forEach((p) => {
-      ctx.fillStyle = "#990043";
+      ctx.fillStyle = "#004225";
       ctx.beginPath();
-      ctx.arc(toX(p.volatility), toY(p.return), 2.3, 0, Math.PI * 2);
+      ctx.arc(toX(p.volatility), toY(p.return), 2.4, 0, Math.PI * 2);
       ctx.fill();
     });
 
     if (optPoint) {
       const ox = toX(optPoint.volatility);
       const oy = toY(optPoint.expected_return ?? optPoint.return);
-      ctx.fillStyle = "#004225";
+      ctx.fillStyle = "#000000";
       ctx.beginPath();
-      ctx.arc(ox, oy, 11, 0, Math.PI * 2);
+      ctx.arc(ox, oy, 9, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = "#009956";
