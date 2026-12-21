@@ -28,12 +28,21 @@ let currentProfile = "Moderado";
 let lastExportPayload = null;
 let isApiAvailable = false;
 
+let chartState = {
+  points: [],
+  optPoint: null,
+  rfRate: 0.105,
+  bounds: null,
+  hoverIdx: -1,
+  pinnedIdx: -1,
+};
+
 function showToast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg;
   el.classList.add("is-visible");
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.remove("is-visible"), 2500);
+  showToast._t = setTimeout(() => el.classList.remove("is-visible"), 2400);
 }
 
 function setLoadingState(isLoading) {
@@ -92,7 +101,7 @@ function optimizeClientSide(tickers, rfRate, profileName) {
   });
 
   const frontier = [];
-  for (let i = 0; i < 360; i += 1) {
+  for (let i = 0; i < 280; i += 1) {
     const vol = 0.08 + rand() * 0.24;
     const ret = rfRate * 0.75 + vol * (0.38 + rand() * 0.48) * (0.82 + meta.tilt * 0.14);
     frontier.push({ volatility: vol, return: ret });
@@ -118,61 +127,130 @@ function optimizeClientSide(tickers, rfRate, profileName) {
   };
 }
 
-function drawFrontier(points, optPoint) {
-  const reveal = document.getElementById("canvas-reveal");
-  reveal.classList.add("is-revealing");
+function renderFrontierCanvas() {
+  const canvas = document.getElementById("frontier-canvas");
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width;
+  const h = canvas.height;
+  const pad = 46;
 
-  requestAnimationFrame(() => {
-    const canvas = document.getElementById("frontier-canvas");
-    const ctx = canvas.getContext("2d");
-    const w = canvas.width;
-    const h = canvas.height;
-    const pad = 44;
+  ctx.fillStyle = "#F3EFE6";
+  ctx.fillRect(0, 0, w, h);
 
-    ctx.fillStyle = "#F3EFE6";
-    ctx.fillRect(0, 0, w, h);
-    if (!points.length) return;
+  const { points, optPoint, rfRate, hoverIdx, pinnedIdx } = chartState;
+  if (!points.length) return;
 
-    const vols = points.map((p) => p.volatility);
-    const rets = points.map((p) => p.return);
-    const minX = Math.min(...vols) * 0.95;
-    const maxX = Math.max(...vols) * 1.05;
-    const minY = Math.min(...rets) * 0.95;
-    const maxY = Math.max(...rets) * 1.05;
+  const vols = points.map((p) => p.volatility);
+  const rets = points.map((p) => p.return);
+  const minX = Math.min(...vols) * 0.95;
+  const maxX = Math.max(...vols) * 1.05;
+  const minY = Math.min(...rets) * 0.95;
+  const maxY = Math.max(...rets) * 1.05;
 
-    const toX = (v) => pad + ((v - minX) / (maxX - minX || 1)) * (w - pad * 2);
-    const toY = (r) => h - pad - ((r - minY) / (maxY - minY || 1)) * (h - pad * 2);
+  const toX = (v) => pad + ((v - minX) / (maxX - minX || 1)) * (w - pad * 2);
+  const toY = (r) => h - pad - ((r - minY) / (maxY - minY || 1)) * (h - pad * 2);
 
-    ctx.strokeStyle = "#CFC6B4";
-    ctx.lineWidth = 1.2;
+  chartState.bounds = { minX, maxX, minY, maxY, toX, toY };
+
+  // Grade e eixos sólidos
+  ctx.strokeStyle = "#CFC6B4";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad, pad * 0.6);
+  ctx.lineTo(pad, h - pad);
+  ctx.lineTo(w - pad * 0.6, h - pad);
+  ctx.stroke();
+
+  ctx.fillStyle = "#4C5852";
+  ctx.font = "11px Inter, sans-serif";
+  ctx.fillText(`${(minY * 100).toFixed(0)}%`, 8, h - pad);
+  ctx.fillText(`${(maxY * 100).toFixed(0)}%`, 8, pad * 0.85);
+  ctx.fillText(`Vol ${(minX * 100).toFixed(0)}%`, pad, h - 14);
+  ctx.fillText(`Vol ${(maxX * 100).toFixed(0)}%`, w - pad - 42, h - 14);
+
+  // Pontos simulados
+  const coords = points.map((p) => ({ x: toX(p.volatility), y: toY(p.return) }));
+  chartState.coords = coords;
+
+  coords.forEach((c, idx) => {
+    const isSelected = idx === hoverIdx || idx === pinnedIdx;
+    ctx.fillStyle = isSelected ? "#004225" : "#7A8D83";
     ctx.beginPath();
-    ctx.moveTo(pad, pad / 2);
-    ctx.lineTo(pad, h - pad);
-    ctx.lineTo(w - pad / 2, h - pad);
+    ctx.arc(c.x, c.y, isSelected ? 4.8 : 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Ponto ótimo
+  if (optPoint) {
+    const ox = toX(optPoint.volatility);
+    const oy = toY(optPoint.expected_return ?? optPoint.return);
+
+    ctx.strokeStyle = "#004225";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(ox, oy, 10, 0, Math.PI * 2);
     ctx.stroke();
 
-    points.forEach((p) => {
-      ctx.fillStyle = "#004225";
-      ctx.beginPath();
-      ctx.arc(toX(p.volatility), toY(p.return), 2.4, 0, Math.PI * 2);
-      ctx.fill();
+    ctx.fillStyle = "#009956";
+    ctx.beginPath();
+    ctx.arc(ox, oy, 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const activeIdx = hoverIdx >= 0 ? hoverIdx : pinnedIdx;
+  const tooltip = document.getElementById("chart-tooltip");
+  const readout = document.getElementById("chart-readout");
+
+  if (activeIdx >= 0 && points[activeIdx]) {
+    const pt = points[activeIdx];
+    const sharpe = (pt.return - rfRate) / Math.max(pt.volatility, 0.001);
+    tooltip.hidden = false;
+    tooltip.textContent =
+      `Ret: ${(pt.return * 100).toFixed(2)}% | Vol: ${(pt.volatility * 100).toFixed(2)}% | Sharpe: ${sharpe.toFixed(2)}`;
+    readout.textContent =
+      `${pinnedIdx >= 0 ? "Ponto fixado" : "Inspeção"}: Retorno ${(pt.return * 100).toFixed(2)}%, Volatilidade ${(pt.volatility * 100).toFixed(2)}%, Sharpe ${sharpe.toFixed(2)}.`;
+  } else {
+    tooltip.hidden = true;
+    readout.textContent = "Passe o mouse ou toque em um ponto para inspecionar; clique para fixar.";
+  }
+}
+
+function setupChartInteractivity() {
+  const canvas = document.getElementById("frontier-canvas");
+
+  const findNearest = (clientX, clientY) => {
+    const coords = chartState.coords || [];
+    if (!coords.length) return -1;
+    const rect = canvas.getBoundingClientRect();
+    const x = ((clientX - rect.left) / rect.width) * canvas.width;
+    const y = ((clientY - rect.top) / rect.height) * canvas.height;
+
+    let best = -1;
+    let bestDist = 26;
+    coords.forEach((c, idx) => {
+      const d = Math.hypot(c.x - x, c.y - y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = idx;
+      }
     });
+    return best;
+  };
 
-    if (optPoint) {
-      const ox = toX(optPoint.volatility);
-      const oy = toY(optPoint.expected_return ?? optPoint.return);
-      ctx.fillStyle = "#000000";
-      ctx.beginPath();
-      ctx.arc(ox, oy, 9, 0, Math.PI * 2);
-      ctx.fill();
+  canvas.addEventListener("pointermove", (e) => {
+    chartState.hoverIdx = findNearest(e.clientX, e.clientY);
+    renderFrontierCanvas();
+  });
 
-      ctx.fillStyle = "#009956";
-      ctx.beginPath();
-      ctx.arc(ox, oy, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  canvas.addEventListener("pointerleave", () => {
+    chartState.hoverIdx = -1;
+    renderFrontierCanvas();
+  });
 
-    reveal.classList.remove("is-revealing");
+  canvas.addEventListener("click", (e) => {
+    const idx = findNearest(e.clientX, e.clientY);
+    chartState.pinnedIdx = chartState.pinnedIdx === idx ? -1 : idx;
+    renderFrontierCanvas();
   });
 }
 
@@ -268,38 +346,53 @@ function downloadFile(filename, content, mime) {
 function setupHoldToConfirm() {
   const btn = document.getElementById("btn-hold-clear");
   const fill = document.getElementById("hold-fill");
-  const duration = 1200;
-  let timer = null;
+  const label = document.getElementById("hold-text");
+  const durationMs = 1200;
 
-  const startHold = () => {
-    clearTimeout(timer);
-    fill.style.transition = `width ${duration}ms linear`;
-    requestAnimationFrame(() => {
-      fill.style.width = "100%";
-    });
-    timer = setTimeout(async () => {
+  let rafId = null;
+  let startTime = 0;
+  let completed = false;
+
+  const stopHold = () => {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+    btn.classList.remove("is-holding");
+    fill.style.width = "0%";
+    label.textContent = "Segure 1.2s para limpar histórico";
+  };
+
+  const step = (now) => {
+    const elapsed = now - startTime;
+    const pct = Math.min(100, (elapsed / durationMs) * 100);
+    fill.style.width = `${pct}%`;
+
+    if (pct >= 100 && !completed) {
+      completed = true;
       localStorage.removeItem(STORAGE_KEY);
       if (isApiAvailable) {
-        try {
-          await fetch("/api/history", { method: "DELETE" });
-        } catch {
-          // modo estático
-        }
+        fetch("/api/history", { method: "DELETE" }).catch(() => {});
       }
-      await refreshHistory();
-      showToast("Histórico limpo.");
-      resetHold();
-    }, duration);
+      refreshHistory().then(() => {
+        showToast("Histórico limpo.");
+      });
+      setTimeout(stopHold, 180);
+      return;
+    }
+    rafId = requestAnimationFrame(step);
   };
 
-  const resetHold = () => {
-    clearTimeout(timer);
-    fill.style.transition = "width 0.15s ease";
-    fill.style.width = "0%";
-  };
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    completed = false;
+    startTime = performance.now();
+    btn.classList.add("is-holding");
+    label.textContent = "Mantendo...";
+    rafId = requestAnimationFrame(step);
+  });
 
-  btn.addEventListener("pointerdown", startHold);
-  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => btn.addEventListener(ev, resetHold));
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => {
+    btn.addEventListener(ev, stopHold);
+  });
 }
 
 document.querySelectorAll(".pill-btn").forEach((pill) => {
@@ -373,7 +466,16 @@ document.getElementById("optimize-form").addEventListener("submit", async (e) =>
   document.getElementById("kpi-sharpe").textContent = Number(data.metrics.sharpe).toFixed(2);
   document.getElementById("kpi-dd").textContent = `${(data.metrics.benchmark_drawdown * 100).toFixed(2)}%`;
 
-  drawFrontier(data.frontier_points, data.metrics);
+  chartState = {
+    points: data.frontier_points || [],
+    optPoint: data.metrics,
+    rfRate: rf,
+    bounds: null,
+    hoverIdx: -1,
+    pinnedIdx: -1,
+    coords: [],
+  };
+  renderFrontierCanvas();
   renderWeights(data.weights, data.profile);
   await refreshHistory();
   setLoadingState(false);
@@ -383,6 +485,7 @@ document.getElementById("optimize-form").addEventListener("submit", async (e) =>
 (async function init() {
   syncPillGlider();
   setupHoldToConfirm();
+  setupChartInteractivity();
   await refreshHistory();
   document.getElementById("optimize-form").dispatchEvent(new Event("submit"));
 })();
