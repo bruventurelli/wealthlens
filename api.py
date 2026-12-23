@@ -11,6 +11,7 @@ from database import PortfolioAllocation, PortfolioRun, SuitabilityProfile, get_
 from wealthlens import (
     compute_returns,
     correlation_matrix,
+    efficient_frontier,
     fetch_prices,
     max_drawdown,
     optimize_sharpe,
@@ -61,6 +62,7 @@ def run_optimization(payload: OptimizeRequest) -> dict:
     prices, source = fetch_prices(tickers)
     returns = compute_returns(prices)
     mc = simulate_monte_carlo(returns, n_portfolios=600, risk_free_rate=payload.risk_free_rate)
+    frontier = efficient_frontier(returns)
     opt = optimize_sharpe(returns, risk_free_rate=payload.risk_free_rate)
 
     bench_col = "^BVSP" if "^BVSP" in prices.columns else prices.columns[-1]
@@ -109,7 +111,8 @@ def run_optimization(payload: OptimizeRequest) -> dict:
             },
             "weights": opt["weights"],
             "correlation": correlation_matrix(returns).round(3).to_dict(),
-            "frontier_points": mc.round(4).to_dict(orient="records"),
+            "frontier_points": frontier,
+            "monte_carlo_points": mc.round(4).to_dict(orient="records"),
         }
     finally:
         session.close()

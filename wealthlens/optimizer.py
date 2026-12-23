@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import minimize
+from scipy.optimize import linprog, minimize
 
 from .metrics import TRADING_DAYS
 
@@ -89,3 +89,76 @@ def recommend_profiles(tickers: list[str]) -> dict[str, dict[str, object]]:
             "pesos_rv_relativos": base_map,
         },
     }
+
+def efficient_frontier(
+    returns: pd.DataFrame,
+    points: int = 36,
+    max_weight: float = 0.60,
+) -> list[dict[str, float]]:
+    """Compute the long-only efficient frontier from minimum variance upward."""
+    if returns.empty or returns.shape[1] < 2:
+        raise ValueError("At least two assets with return data are required.")
+    if points < 2:
+        raise ValueError("At least two frontier points are required.")
+    if not 0.0 < max_weight <= 1.0:
+        raise ValueError("max_weight must be greater than zero and at most one.")
+
+    clean_returns = returns.replace([np.inf, -np.inf], np.nan).dropna(how="any")
+    if clean_returns.empty or clean_returns.shape[1] < 2:
+        raise ValueError("At least two assets with finite return data are required.")
+
+    asset_returns = clean_returns.mean().to_numpy(dtype=float) * TRADING_DAYS
+    covariance = clean_returns.cov().to_numpy(dtype=float) * TRADING_DAYS
+    asset_count = len(asset_returns)
+    bounds = [(0.0, max_weight)] * asset_count
+    equality = np.ones((1, asset_count))
+
+    low = linprog(asset_returns, A_eq=equality, b_eq=[1.0], bounds=bounds, method="highs")
+    high = linprog(-asset_returns, A_eq=equality, b_eq=[1.0], bounds=bounds, method="highs")
+    if not low.success or not high.success:
+        raise ValueError("Portfolio weight constraints are infeasible for this asset universe.")
+
+    maximum_return = float(asset_returns @ high.x)
+    minimum_variance = minimize(
+        lambda weights: float(weights @ covariance @ weights),
+        low.x,
+        method="SLSQP",
+        bounds=bounds,
+        constraints=[{"type": "eq", "fun": lambda weights: np.sum(weights) - 1.0}],
+        options={"ftol": 1e-12, "maxiter": 500},
+    )
+    if not minimum_variance.success:
+        raise ValueError("The minimum-variance portfolio could not be computed.")
+
+    minimum_weights = np.clip(minimum_variance.x, 0.0, max_weight)
+    minimum_weights /= minimum_weights.sum()
+    minimum_return = float(asset_returns @ minimum_weights)
+    targets = np.linspace(minimum_return, maximum_return, points)
+    result: list[dict[str, float]] = []
+    initial = minimum_weights
+
+    for target in targets:
+        constraints = [
+            {"type": "eq", "fun": lambda weights: np.sum(weights) - 1.0},
+            {"type": "eq", "fun": lambda weights, goal=target: float(asset_returns @ weights - goal)},
+        ]
+        solution = minimize(
+            lambda weights: float(weights @ covariance @ weights),
+            initial,
+            method="SLSQP",
+            bounds=bounds,
+            constraints=constraints,
+            options={"ftol": 1e-10, "maxiter": 500},
+        )
+        if not solution.success:
+            continue
+        weights = np.clip(solution.x, 0.0, max_weight)
+        weights /= weights.sum()
+        expected_return = float(asset_returns @ weights)
+        volatility = float(np.sqrt(max(0.0, weights @ covariance @ weights)))
+        result.append({"return": expected_return, "volatility": volatility})
+        initial = weights
+
+    if len(result) < 2:
+        raise ValueError("The optimizer could not construct the efficient frontier.")
+    return sorted(result, key=lambda point: point["volatility"])
