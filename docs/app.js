@@ -542,6 +542,7 @@ function renderExposure(exposure) {
       <section><h3>Setores</h3>${exposureRows(exposure.sectors, "Sem setores classificados")}</section>
     </div>
   `;
+  renderMarketGlobe(exposure);
 }
 
 function renderSuitability(profile, exposure) {
@@ -1575,6 +1576,7 @@ async function runOptimization(event) {
 ========================================================= */
 
 async function initializeApplication() {
+  setupPremiumUX();
   syncPillGlider();
 
   setupProfileSelection();
@@ -1671,3 +1673,180 @@ document.addEventListener(
   "DOMContentLoaded",
   initializeApplication
 );
+
+/* =========================================================
+   NAVEGAÇÃO, MOVIMENTO E EXPOSIÇÃO GLOBAL
+   Animações nativas: sem dependência obrigatória de runtime.
+========================================================= */
+function setupPremiumUX() {
+  const topbar = document.querySelector(".topbar");
+  const sidebar = document.querySelector(".sidebar");
+  if (!topbar || !sidebar) return;
+
+  const menuButton = document.createElement("button");
+  menuButton.className = "mobile-menu-button";
+  menuButton.type = "button";
+  menuButton.textContent = "Menu";
+  menuButton.setAttribute("aria-expanded", "false");
+  menuButton.setAttribute("aria-label", "Abrir navegação");
+  topbar.querySelector(".topbar-actions")?.prepend(menuButton);
+
+  const scrim = document.createElement("button");
+  scrim.className = "navigation-scrim";
+  scrim.type = "button";
+  scrim.setAttribute("aria-label", "Fechar navegação");
+  document.body.append(scrim);
+  const closeMenu = () => {
+    sidebar.classList.remove("is-open");
+    scrim.classList.remove("is-visible");
+    menuButton.setAttribute("aria-expanded", "false");
+    document.body.classList.remove("navigation-open");
+  };
+  menuButton.addEventListener("click", () => {
+    const open = !sidebar.classList.contains("is-open");
+    sidebar.classList.toggle("is-open", open);
+    scrim.classList.toggle("is-visible", open);
+    menuButton.setAttribute("aria-expanded", String(open));
+    document.body.classList.toggle("navigation-open", open);
+  });
+  scrim.addEventListener("click", closeMenu);
+  sidebar.querySelectorAll(".nav-item").forEach((link) => link.addEventListener("click", closeMenu));
+
+  let scrollFrame = 0;
+  const updateScroll = () => {
+    scrollFrame = 0;
+    document.body.classList.toggle("is-scrolled", window.scrollY > 18);
+    const title = document.querySelector(".page-heading");
+    if (title && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const y = Math.min(window.scrollY, 300) * -0.018;
+      title.style.setProperty("--scroll-parallax-y", `${y.toFixed(1)}px`);
+    }
+  };
+  window.addEventListener("scroll", () => {
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(updateScroll);
+  }, { passive: true });
+  updateScroll();
+
+  const motionOff = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!motionOff && "IntersectionObserver" in window) {
+    const revealObserver = new IntersectionObserver((entries, observer) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        const panel = entry.target;
+        const siblings = [...panel.parentElement.querySelectorAll(":scope > .panel, :scope > .kpi")];
+        const stagger = Math.max(0, siblings.indexOf(panel)) * 55;
+        panel.animate([
+          { opacity: 0, transform: "translate3d(0, 16px, 0) scale(.992)" },
+          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
+        ], { duration: 620, delay: Math.min(stagger, 220), easing: "cubic-bezier(.2, 1.28, .35, 1)", fill: "both" });
+        observer.unobserve(panel);
+      });
+    }, { threshold: 0.08, rootMargin: "0px 0px -28px 0px" });
+    document.querySelectorAll(".page-content > section, .page-content .panel, .page-content .kpi").forEach((item) => revealObserver.observe(item));
+  }
+
+  const trigger = document.createElement("button");
+  trigger.className = "quick-search-trigger";
+  trigger.type = "button";
+  trigger.innerHTML = '<span aria-hidden="true">⌕</span><span>Buscar</span>';
+  trigger.setAttribute("aria-label", "Buscar uma área do WealthLens");
+  const searchLayer = document.createElement("div");
+  searchLayer.className = "quick-search";
+  searchLayer.setAttribute("aria-hidden", "true");
+  searchLayer.innerHTML = '<div class="quick-search-backdrop" data-search-close></div><section class="quick-search-dialog" role="dialog" aria-modal="true" aria-labelledby="quick-search-title"><div class="quick-search-top"><h2 id="quick-search-title">Ir para uma área</h2><button type="button" class="quick-search-close" data-search-close aria-label="Fechar busca">Esc</button></div><label class="quick-search-field"><span aria-hidden="true">⌕</span><input type="search" placeholder="Buscar carteira, otimização, adequação…" autocomplete="off"></label><div class="quick-search-results"></div><p class="quick-search-hint">Use ↑ ↓ para navegar · Enter para abrir</p></section>';
+  document.body.append(trigger, searchLayer);
+  const searchInput = searchLayer.querySelector("input");
+  const resultsBox = searchLayer.querySelector(".quick-search-results");
+  const destinations = [...document.querySelectorAll(".sidebar .nav-item[href^='#']")].map((link) => ({
+    label: link.textContent.trim().replace(/\s+/g, " "), href: link.getAttribute("href"),
+  }));
+  let selectedResult = 0;
+  const paintResults = () => {
+    const query = searchInput.value.trim().toLocaleLowerCase("pt-BR");
+    const items = destinations.filter((item) => !query || item.label.toLocaleLowerCase("pt-BR").includes(query));
+    selectedResult = Math.min(selectedResult, Math.max(0, items.length - 1));
+    resultsBox.innerHTML = items.length ? items.map((item, index) => `<a class="quick-search-result${index === selectedResult ? " is-selected" : ""}" href="${item.href}"><span>${escapeHtml(item.label)}</span><span aria-hidden="true">↗</span></a>`).join("") : '<p class="quick-search-empty">Nenhuma área encontrada.</p>';
+    return items;
+  };
+  const openSearch = () => {
+    closeMenu();
+    searchLayer.classList.add("is-open");
+    searchLayer.setAttribute("aria-hidden", "false");
+    searchInput.value = "";
+    paintResults();
+    window.setTimeout(() => searchInput.focus(), 70);
+  };
+  const closeSearch = () => {
+    searchLayer.classList.remove("is-open");
+    searchLayer.setAttribute("aria-hidden", "true");
+    trigger.focus();
+  };
+  trigger.addEventListener("click", openSearch);
+  searchLayer.querySelectorAll("[data-search-close]").forEach((item) => item.addEventListener("click", closeSearch));
+  searchInput.addEventListener("input", () => { selectedResult = 0; paintResults(); });
+  searchLayer.addEventListener("keydown", (event) => {
+    const items = [...resultsBox.querySelectorAll("a")];
+    if (event.key === "Escape") { event.preventDefault(); closeSearch(); }
+    if (!items.length) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      selectedResult = (selectedResult + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+      paintResults();
+    }
+    if (event.key === "Enter") { event.preventDefault(); items[selectedResult]?.click(); closeSearch(); }
+  });
+  document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); openSearch(); }
+    if (event.key === "Escape" && sidebar.classList.contains("is-open")) closeMenu();
+  });
+  resultsBox.addEventListener("click", (event) => {
+    const link = event.target.closest("a");
+    if (link) { closeSearch(); document.querySelector(link.getAttribute("href"))?.scrollIntoView({ behavior: motionOff ? "auto" : "smooth" }); }
+  });
+
+  const exposureBox = getElement("exposure-box");
+  if (exposureBox && !getElement("market-globe-wrap")) {
+    const globe = document.createElement("div");
+    globe.className = "market-globe-wrap";
+    globe.id = "market-globe-wrap";
+    globe.hidden = true;
+    globe.innerHTML = '<div class="market-globe-heading"><div><span class="eyebrow">MAPA DE MERCADOS</span><h3>Onde a carteira está investida</h3></div><span class="map-data-note">Ponderado pela alocação otimizada</span></div><div id="market-globe" role="img" aria-label="Globo interativo da exposição por mercado"></div><p class="map-caption">A posição e o tamanho dos marcadores refletem os mercados de listagem classificados pelo sistema.</p>';
+    exposureBox.insertAdjacentElement("afterend", globe);
+  }
+
+  enhanceEmptyState();
+}
+
+function enhanceEmptyState() {
+  const icon = document.querySelector("#exposure-box .empty-state-icon");
+  if (!icon) return;
+  icon.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true"><path d="M12 58c4-12 14-18 24-18s20 6 24 18" fill="#e8edf1" stroke="#516d7b" stroke-width="2.2" stroke-linecap="round"/><path d="M24 32c0-11 5-18 13-18s13 7 13 18-5 17-13 17-13-6-13-17Z" fill="#d9b49c" stroke="#516d7b" stroke-width="2.2"/><path d="M23 30c0-12 6-19 15-19 7 0 12 5 13 13-4-2-8-4-14-4-4 4-8 6-14 7Z" fill="#2e4d5c"/><path d="M31 33h.5m11 0h.5m-9 7c2 2 4 2 6 0" stroke="#274452" stroke-width="2" stroke-linecap="round"/><circle cx="58" cy="17" r="8" fill="#d4bc8a"/><path d="m54 17 3 3 5-6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  icon.setAttribute("aria-label", "Ilustração de análise de carteira");
+}
+
+function renderMarketGlobe(exposure) {
+  const wrap = getElement("market-globe-wrap");
+  const target = getElement("market-globe");
+  if (!wrap || !target || !Array.isArray(exposure?.regions) || !window.Plotly) return;
+  const countryByRegion = [
+    { test: /brasil|b3/i, name: "Brasil", code: "BRA", lat: -10, lon: -52 },
+    { test: /estados unidos|united states|\bus\b/i, name: "Estados Unidos", code: "USA", lat: 39, lon: -98 },
+  ];
+  const points = exposure.regions.map((row) => {
+    const match = countryByRegion.find((country) => country.test.test(String(row.name || "")));
+    return match ? { ...match, weight: Number(row.weight) || 0 } : null;
+  }).filter((point) => point && point.weight > 0);
+  if (!points.length) return;
+  wrap.hidden = false;
+  const weights = points.map((point) => point.weight * 100);
+  const trace = {
+    type: "scattergeo", mode: "markers+text", lon: points.map((point) => point.lon), lat: points.map((point) => point.lat),
+    text: points.map((point) => `${point.name}<br>${(point.weight * 100).toFixed(1)}%`), textposition: "top center",
+    hovertemplate: "%{text}<extra></extra>", marker: { size: weights.map((weight) => Math.max(13, Math.min(36, 11 + weight * 0.42))), color: "#b99862", opacity: 0.92, line: { color: "#f4f0e7", width: 1.4 } },
+  };
+  window.Plotly.newPlot(target, [trace], {
+    margin: { l: 0, r: 0, t: 4, b: 0 }, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+    geo: { projection: { type: "orthographic", rotation: { lon: -38, lat: -8 }, scale: 1.16 }, showland: true, landcolor: "#e8eeec", showocean: true, oceancolor: "#f7f9f7", showcountries: true, countrycolor: "#c8d1cd", showcoastlines: true, coastlinecolor: "#b4c0bb", bgcolor: "rgba(0,0,0,0)", lataxis: { showgrid: true, gridcolor: "#dce4e0", gridwidth: 0.5 }, lonaxis: { showgrid: true, gridcolor: "#dce4e0", gridwidth: 0.5 } },
+    showlegend: false, font: { family: "DM Sans, sans-serif", color: "#405660", size: 11 },
+  }, { displayModeBar: false, responsive: true });
+}
