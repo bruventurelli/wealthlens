@@ -9,6 +9,25 @@ except Exception:
     yf = None
 
 
+def market_data_status() -> dict[str, str | bool | None]:
+    """Describe the data capabilities actually enabled by this installation."""
+    historical_provider = "yfinance" if yf is not None else None
+    return {
+        "historical_status": "available" if historical_provider else "unavailable",
+        "historical_provider": historical_provider,
+        "realtime_status": "not_configured",
+        "realtime_enabled": False,
+        "synthetic_fallback_enabled": True,
+        "message": (
+            "Histórico sob demanda disponível; o aplicativo não valida nem oferece "
+            "cotações em tempo real. Se a fonte falhar, a otimização usa dados sintéticos."
+            if historical_provider
+            else "Provedor histórico indisponível; a otimização pode usar dados sintéticos. "
+            "Cotações em tempo real não estão configuradas."
+        ),
+    }
+
+
 def _synthetic_prices(tickers: list[str], periods: int = 504, seed: int = 42) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     dates = pd.bdate_range(end=pd.Timestamp.today().normalize(), periods=periods)

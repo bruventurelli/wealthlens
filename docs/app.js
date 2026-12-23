@@ -148,6 +148,42 @@ function setApiStatus(available, message) {
   }
 }
 
+function setMarketDataStatus(status, resultSource = null) {
+  const badge = getElement("market-data-status");
+  const detail = getElement("market-data-detail");
+  if (!badge || !detail) return;
+
+  badge.classList.remove("is-checking", "is-historical", "is-demo", "is-unavailable");
+  if (resultSource === "synthetic_demo") {
+    badge.textContent = "Demonstração sintética";
+    badge.classList.add("is-demo");
+    detail.textContent = "Esta execução usa séries simuladas reproduzíveis; não representa preços de mercado.";
+    return;
+  }
+  if (resultSource === "yfinance") {
+    badge.textContent = "Histórico via yfinance";
+    badge.classList.add("is-historical");
+    detail.textContent = "Dados históricos sob demanda. Cotação em tempo real não habilitada nem validada.";
+    return;
+  }
+
+  if (!status) {
+    badge.textContent = "Status da fonte indisponível";
+    badge.classList.add("is-unavailable");
+    detail.textContent = "Reinicie a API para consultar as capacidades de dados desta instalação.";
+    return;
+  }
+  if (status.historical_status !== "available") {
+    badge.textContent = "Fonte histórica indisponível";
+    badge.classList.add("is-unavailable");
+    detail.textContent = "A otimização poderá recorrer à demonstração sintética.";
+    return;
+  }
+  badge.textContent = "Histórico via yfinance";
+  badge.classList.add("is-historical");
+  detail.textContent = "Cotações em tempo real não estão configuradas. A origem de cada execução aparece no histórico.";
+}
+
 async function fetchJson(url, options = {}) {
   let response;
 
@@ -1455,6 +1491,7 @@ async function runOptimization(event) {
     lastExportPayload = data;
 
     setText("mode-badge", "FastAPI + SQLite");
+    setMarketDataStatus(null, data.source);
     setText("frontier-label", data.frontier_estimated ? "Contorno estimado" : "Fronteira eficiente");
 
     setText(
@@ -1548,6 +1585,13 @@ async function initializeApplication() {
   }
 
   try {
+    try {
+      const status = await fetchJson("/api/status");
+      setMarketDataStatus(status.market_data);
+    } catch (statusError) {
+      console.warn("Status do provedor de dados indisponível:", statusError);
+      setMarketDataStatus(null);
+    }
     availableProfiles = await fetchJson("/api/profiles");
 
     if (!Array.isArray(availableProfiles)) {

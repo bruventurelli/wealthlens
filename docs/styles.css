@@ -440,6 +440,33 @@ a:focus-visible {
   font-weight: 600;
 }
 
+.market-data-heading { margin-top: 8px; }
+.market-data-status {
+  max-width: 260px;
+  color: #d6e1dc;
+  font-size: 10px;
+  font-weight: 600;
+  text-align: right;
+}
+.market-data-status::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 7px 1px 0;
+  border-radius: 50%;
+  background: #d9ae61;
+  content: "";
+}
+.market-data-status.is-demo::before { background: #e08070; }
+.market-data-status.is-unavailable::before { background: #d26969; }
+.market-data-detail {
+  max-width: 260px;
+  color: #899894;
+  font-size: 9px;
+  line-height: 1.45;
+  text-align: right;
+}
+
 /* BUTTONS */
 
 .btn-secondary {

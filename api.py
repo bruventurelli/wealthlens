@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -19,6 +20,7 @@ from wealthlens import (
     simulate_monte_carlo,
 )
 from wealthlens.instruments import search_instruments, summarize_portfolio
+from wealthlens.data import market_data_status
 
 app = FastAPI(title="WealthLens API", version="2.0.0")
 
@@ -42,6 +44,15 @@ class OptimizeRequest(BaseModel):
 @app.get("/")
 def serve_index() -> FileResponse:
     return FileResponse(DOCS_DIR / "index.html")
+
+
+@app.get("/api/status")
+def get_status() -> dict:
+    return {
+        "api": "available",
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "market_data": market_data_status(),
+    }
 
 
 @app.get("/api/profiles")

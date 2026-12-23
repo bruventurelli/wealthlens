@@ -9,6 +9,13 @@ Projeto em Python voltado a **Wealth Management** e **suitability** (alinhado ao
 - Alocação sugerida para perfis **Conservador**, **Moderado** e **Arrojado** com checagem de *suitability*.
 - Exportação de relatório executivo em **PDF** (`reportlab`) e gráfico da fronteira eficiente em PNG.
 
+## Estado dos dados de mercado
+
+- `GET /api/status` informa os recursos de dados habilitados nesta instalação.
+- `yfinance` é usado para obter séries históricas sob demanda; esta integração não habilita nem comprova cotações em tempo real.
+- Se a fonte histórica não responder, a otimização pode usar séries sintéticas reproduzíveis. O resultado e o histórico identificam `synthetic_demo` ou `yfinance`.
+- Cotações em tempo real exigem contrato, permissão de uso e credenciais de um provedor de market data. Sem isso, o WealthLens mostra explicitamente que o recurso não está configurado.
+
 ## Como executar
 ```bash
 pip install -r requirements.txt
