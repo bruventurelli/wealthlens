@@ -3,10 +3,13 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
+import shutil
+import tempfile
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -16,6 +19,7 @@ from wealthlens import (
     correlation_matrix,
     efficient_frontier,
     fetch_prices,
+    generate_pdf_report,
     max_drawdown,
     optimize_sharpe,
     simulate_monte_carlo,
@@ -236,5 +240,64 @@ def list_history(limit: int = 10) -> list[dict]:
             for run in runs
         ]
 
+    finally:
+        session.close()
+
+
+@app.get("/api/history/{run_id}/report.pdf")
+def download_run_report(run_id: int) -> FileResponse:
+    session = get_session()
+    report_dir: str | None = None
+
+    try:
+        run = session.query(PortfolioRun).filter_by(id=run_id).first()
+        if not run:
+            raise HTTPException(status_code=404, detail="Execução não encontrada.")
+
+        report_dir = tempfile.mkdtemp(prefix="wealthlens-report-")
+        report_path = Path(report_dir) / f"wealthlens-carteira-{run.id}.pdf"
+        benchmark_symbol = run.benchmark_symbol
+        benchmark_name = BENCHMARK_NAMES.get(benchmark_symbol, "Índice de referência")
+        weights = {
+            allocation.ticker: allocation.weight
+            for allocation in run.allocations
+        }
+        profile = run.profile
+        profile_data = {
+            profile.name: {
+                "target_rf_pct": profile.target_rf_pct,
+                "target_rv_pct": profile.target_rv_pct,
+                "suitability": "Perfil selecionado na execução",
+            }
+        }
+        generate_pdf_report(
+            report_path,
+            source=run.data_source,
+            opt_result={
+                "return": run.expected_return,
+                "volatility": run.volatility,
+                "sharpe": run.sharpe_ratio,
+                "weights": weights,
+            },
+            benchmark_dd=run.benchmark_drawdown,
+            profiles=profile_data,
+            benchmark_name=benchmark_name,
+            profile_name=profile.name,
+            created_at=run.created_at.strftime("%Y-%m-%d %H:%M UTC"),
+        )
+        return FileResponse(
+            report_path,
+            media_type="application/pdf",
+            filename=report_path.name,
+            background=BackgroundTask(shutil.rmtree, report_dir, ignore_errors=True),
+        )
+    except HTTPException:
+        if report_dir:
+            shutil.rmtree(report_dir, ignore_errors=True)
+        raise
+    except Exception as error:
+        if report_dir:
+            shutil.rmtree(report_dir, ignore_errors=True)
+        raise HTTPException(status_code=500, detail="Não foi possível gerar o relatório PDF.") from error
     finally:
         session.close()

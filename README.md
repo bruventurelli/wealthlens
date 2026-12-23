@@ -16,6 +16,11 @@ Projeto em Python voltado a **Wealth Management** e **suitability** (alinhado ao
 - Se a fonte histórica não responder, a otimização pode usar séries sintéticas reproduzíveis. O resultado e o histórico identificam `synthetic_demo` ou `yfinance`.
 - Cotações em tempo real exigem contrato, permissão de uso e credenciais de um provedor de market data. Sem isso, o WealthLens mostra explicitamente que o recurso não está configurado.
 
+## Relatórios
+
+- Após uma otimização, o painel permite baixar o relatório PDF executivo da execução atual ou de qualquer item do histórico.
+- O relatório apresenta fonte dos dados, perfil, benchmark, retorno, volatilidade, Sharpe, perda máxima e pesos otimizados.
+
 ## Benchmarks e comparabilidade
 
 - A perda máxima é calculada contra o benchmark escolhido (Ibovespa ou S&P 500), carregado junto dos preços dos ativos e excluído dos pesos da otimização.

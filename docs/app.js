@@ -323,7 +323,7 @@ function renderHistory(rows) {
   if (!Array.isArray(rows) || rows.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="9" class="meta-label">
+        <td colspan="10" class="meta-label">
           Nenhuma simulação registrada.
         </td>
       </tr>
@@ -353,6 +353,7 @@ function renderHistory(rows) {
           <td>${formatPercentage(row.volatility)}</td>
           <td>${formatNumber(row.sharpe)}</td>
           <td>${allocations || "—"}</td>
+          <td><a class="table-action-link" href="/api/history/${encodeURIComponent(row.id)}/report.pdf">PDF</a></td>
         </tr>
       `;
     })
@@ -1304,6 +1305,34 @@ function exportCsv() {
   showToast("Arquivo CSV exportado.");
 }
 
+async function exportPdf() {
+  if (!lastExportPayload?.id) {
+    showToast("Execute uma otimização antes de exportar o relatório.");
+    return;
+  }
+
+  try {
+    const response = await fetch(`/api/history/${encodeURIComponent(lastExportPayload.id)}/report.pdf`, {
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) {
+      throw new Error("Não foi possível gerar o relatório PDF.");
+    }
+    const pdf = await response.blob();
+    const url = URL.createObjectURL(pdf);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `wealthlens-carteira-${lastExportPayload.id}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("Relatório executivo exportado.");
+  } catch (error) {
+    showToast(error.message || "Falha ao exportar o relatório PDF.");
+  }
+}
+
 /* =========================================================
    LIMPEZA DO HISTÓRICO
 ========================================================= */
@@ -1571,6 +1600,11 @@ async function initializeApplication() {
 
   if (exportCsvButton) {
     exportCsvButton.addEventListener("click", exportCsv);
+  }
+
+  const exportPdfButton = getElement("btn-export-pdf");
+  if (exportPdfButton) {
+    exportPdfButton.addEventListener("click", exportPdf);
   }
 
   clearMetrics();
