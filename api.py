@@ -8,6 +8,7 @@ import tempfile
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
+import pandas as pd
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
@@ -140,6 +141,24 @@ def run_optimization(payload: OptimizeRequest) -> dict:
     benchmark_drawdown = max_drawdown(
         prices[payload.benchmark_symbol] / prices[payload.benchmark_symbol].iloc[0]
     )
+    benchmark_prices = (
+        prices[payload.benchmark_symbol]
+        .reindex(returns.index)
+        .ffill()
+        .dropna()
+    )
+    aligned_returns = returns.loc[benchmark_prices.index]
+    portfolio_weights = pd.Series(optimized["weights"], dtype=float)
+    portfolio_daily_returns = (
+        aligned_returns[portfolio_weights.index]
+        .mul(portfolio_weights, axis=1)
+        .sum(axis=1)
+    )
+    portfolio_curve = (1.0 + portfolio_daily_returns).cumprod() * 100.0
+    portfolio_curve = pd.concat(
+        [pd.Series([100.0], index=prices.index[:1]), portfolio_curve]
+    )
+    benchmark_curve = benchmark_prices / benchmark_prices.iloc[0] * 100.0
 
     session = get_session()
 
@@ -197,6 +216,17 @@ def run_optimization(payload: OptimizeRequest) -> dict:
             },
             "weights": optimized["weights"],
             "exposure": summarize_portfolio(optimized["weights"]),
+            "performance": {
+                "dates": [date.strftime("%Y-%m-%d") for date in portfolio_curve.index],
+                "portfolio_index": [float(value) for value in portfolio_curve.to_numpy()],
+                "benchmark_index": [
+                    float(value)
+                    for value in benchmark_curve.reindex(portfolio_curve.index)
+                    .ffill()
+                    .to_numpy()
+                ],
+                "benchmark_name": BENCHMARK_NAMES[payload.benchmark_symbol],
+            },
             "correlation": correlation_matrix(returns)
             .round(3)
             .to_dict(),

@@ -551,6 +551,10 @@ function renderSuitability(profile, exposure) {
 
   const name = profile?.name || currentProfile;
   const target = profile || PROFILES[name] || PROFILES.Moderado;
+  if (!Array.isArray(exposure?.asset_classes)) {
+    box.innerHTML = '<div class="suitability-result is-review"><div class="suitability-result-head"><strong>Dados de adequação indisponíveis</strong><span>Atualizar análise</span></div><p>Execute uma nova otimização com a API atualizada para calcular o enquadramento do perfil.</p></div>';
+    return;
+  }
   const actualByClass = new Map((exposure?.asset_classes || []).map((row) => [row.name, Number(row.weight) || 0]));
   const actualRf = actualByClass.get("Renda Fixa") || 0;
   const actualRv = actualByClass.get("Renda Variável") || 0;
@@ -559,6 +563,16 @@ function renderSuitability(profile, exposure) {
   const targetRv = Number(target.target_rv_pct) / 100;
   const difference = Math.max(Math.abs(actualRf - targetRf), Math.abs(actualRv - targetRv));
   const aligned = difference <= 0.10 && unclassified < 0.05;
+  const gapRf = targetRf - actualRf;
+  const guidance = unclassified >= 0.05
+    ? `${(unclassified * 100).toFixed(1)}% da carteira não tem classe reconhecida no catálogo.`
+    : aligned
+      ? "A composição está próxima da referência definida para este perfil."
+      : gapRf > 0.10
+        ? `Renda fixa está ${(gapRf * 100).toFixed(1)} p.p. abaixo da referência do perfil.`
+        : gapRf < -0.10
+          ? `Renda fixa está ${(Math.abs(gapRf) * 100).toFixed(1)} p.p. acima da referência do perfil.`
+          : "A composição de renda variável está fora da faixa de referência.";
   const status = unclassified >= 0.05 ? "Revisar ativos sem classificação" : aligned ? "Dentro da faixa de referência" : "Fora da faixa de referência";
   const bar = (label, actual, goal) => `
     <div class="suitability-row">
@@ -569,6 +583,7 @@ function renderSuitability(profile, exposure) {
   box.innerHTML = `
     <div class="suitability-result ${aligned ? "is-aligned" : "is-review"}">
       <div class="suitability-result-head"><strong>${escapeHtml(name)}</strong><span>${status}</span></div>
+      <div class="suitability-guidance">${escapeHtml(guidance)}</div>
       <p>Comparação da carteira calculada com a alocação de referência do perfil.</p>
       ${bar("Renda fixa", actualRf, targetRf)}
       ${bar("Renda variável", actualRv, targetRv)}
@@ -1535,6 +1550,7 @@ async function runOptimization(event) {
     );
 
     renderMetrics(data.metrics);
+    renderPerformanceComparison(data.performance, data.source);
 
     renderWeights(
       data.weights,
@@ -1814,6 +1830,15 @@ function setupPremiumUX() {
     exposureBox.insertAdjacentElement("afterend", globe);
   }
 
+  const kpiGrid = document.querySelector(".kpi-grid");
+  if (kpiGrid && !getElement("performance-comparison")) {
+    const comparison = document.createElement("section");
+    comparison.className = "panel performance-panel";
+    comparison.id = "performance-comparison";
+    comparison.innerHTML = '<div class="panel-head"><div><div class="eyebrow">DESEMPENHO RELATIVO</div><h2>Carteira e índice de referência</h2><p class="panel-description">Evolução histórica rebased para 100 no início do período.</p></div><span class="panel-tag" id="performance-source">AGUARDANDO OTIMIZAÇÃO</span></div><div class="performance-summary" id="performance-summary"><p>Execute a otimização para comparar a carteira com o índice selecionado.</p></div><div class="performance-chart" id="performance-chart" role="img" aria-label="Comparação histórica da carteira com o índice de referência"></div><p class="performance-disclosure">Estudo retrospectivo com os pesos calculados para a carteira atual. Não inclui custos, impostos ou rebalanceamento e não representa desempenho efetivamente obtido.</p>';
+    kpiGrid.insertAdjacentElement("afterend", comparison);
+  }
+
   enhanceEmptyState();
 }
 
@@ -1848,5 +1873,35 @@ function renderMarketGlobe(exposure) {
     margin: { l: 0, r: 0, t: 4, b: 0 }, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
     geo: { projection: { type: "orthographic", rotation: { lon: -38, lat: -8 }, scale: 1.16 }, showland: true, landcolor: "#e8eeec", showocean: true, oceancolor: "#f7f9f7", showcountries: true, countrycolor: "#c8d1cd", showcoastlines: true, coastlinecolor: "#b4c0bb", bgcolor: "rgba(0,0,0,0)", lataxis: { showgrid: true, gridcolor: "#dce4e0", gridwidth: 0.5 }, lonaxis: { showgrid: true, gridcolor: "#dce4e0", gridwidth: 0.5 } },
     showlegend: false, font: { family: "DM Sans, sans-serif", color: "#405660", size: 11 },
+  }, { displayModeBar: false, responsive: true });
+}
+
+function renderPerformanceComparison(series, source) {
+  const target = getElement("performance-chart");
+  const summary = getElement("performance-summary");
+  if (!target || !summary) return;
+  const dates = Array.isArray(series?.dates) ? series.dates : [];
+  const portfolio = Array.isArray(series?.portfolio_index) ? series.portfolio_index.map(Number) : [];
+  const benchmark = Array.isArray(series?.benchmark_index) ? series.benchmark_index.map(Number) : [];
+  if (dates.length < 2 || portfolio.length !== dates.length || benchmark.length !== dates.length || !window.Plotly) {
+    summary.innerHTML = '<p>Não há série histórica comparável retornada pelo servidor. Execute uma nova otimização.</p>';
+    return;
+  }
+  const portfolioReturn = (portfolio.at(-1) / portfolio[0] - 1) * 100;
+  const benchmarkReturn = (benchmark.at(-1) / benchmark[0] - 1) * 100;
+  const relativeReturn = portfolioReturn - benchmarkReturn;
+  const sign = relativeReturn > 0 ? "+" : "";
+  summary.innerHTML = `<div class="performance-stat"><span>Carteira</span><strong>${portfolioReturn >= 0 ? "+" : ""}${portfolioReturn.toFixed(1)}%</strong></div><div class="performance-stat"><span>${escapeHtml(series.benchmark_name || "Referência")}</span><strong>${benchmarkReturn >= 0 ? "+" : ""}${benchmarkReturn.toFixed(1)}%</strong></div><div class="performance-relative"><span>Diferença acumulada</span><strong>${sign}${relativeReturn.toFixed(1)} p.p.</strong></div>`;
+  setText("performance-source", `SÉRIE HISTÓRICA · ${source || "FONTE INDISPONÍVEL"}`);
+  window.Plotly.react(target, [
+    { x: dates, y: portfolio, type: "scatter", mode: "lines", name: "Carteira otimizada", line: { color: "#174d5c", width: 2.6 }, hovertemplate: "%{x|%d %b %Y}<br>Carteira · %{y:.1f}<extra></extra>" },
+    { x: dates, y: benchmark, type: "scatter", mode: "lines", name: series.benchmark_name || "Referência", line: { color: "#b99862", width: 2.2 }, hovertemplate: "%{x|%d %b %Y}<br>Referência · %{y:.1f}<extra></extra>" },
+  ], {
+    autosize: true, height: 292, margin: { l: 48, r: 18, t: 10, b: 38 }, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+    font: { family: "DM Sans, sans-serif", color: "#62757a", size: 10 }, hovermode: "x unified",
+    xaxis: { showgrid: false, zeroline: false, tickfont: { size: 9 }, linecolor: "#d9e1df" },
+    yaxis: { title: { text: "Índice (base 100)", font: { size: 9 } }, gridcolor: "#e7ecea", zeroline: false, tickfont: { size: 9 }, ticksuffix: "" },
+    legend: { orientation: "h", x: 0, y: 1.12, font: { size: 10 } },
+    shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: 100, y1: 100, line: { color: "#aebcba", width: 1, dash: "dot" } }],
   }, { displayModeBar: false, responsive: true });
 }

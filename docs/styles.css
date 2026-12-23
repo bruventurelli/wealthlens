@@ -1933,6 +1933,19 @@ canvas.is-rotating { cursor: grabbing; }
 .map-caption { margin: -5px 0 0; color: #778689; font-size: 10px; line-height: 1.5; }
 .empty-state-icon { display: inline-grid; width: 68px; height: 68px; place-items: center; border-radius: 20px; background: linear-gradient(145deg,#f2f5f3,#e6eeea); }
 .empty-state-icon svg { width: 58px; height: 58px; }
+.performance-panel { margin-top: 0; margin-bottom: 18px; }
+.performance-panel .panel-head { align-items: flex-start; }
+.performance-summary { display: flex; align-items: stretch; gap: 12px; margin: 14px 0 2px; }
+.performance-summary > p { margin: 0; color: #778689; font-size: 11px; }
+.performance-stat, .performance-relative { display: grid; gap: 4px; padding: 9px 13px; border: 1px solid #e2e8e5; border-radius: 8px; background: #fff; }
+.performance-stat span, .performance-relative span { color: #718186; font-size: 9px; }
+.performance-stat strong { color: #1c4050; font: 650 15px Manrope,sans-serif; font-variant-numeric: tabular-nums; }
+.performance-stat:nth-child(2) strong { color: #9c7c43; }
+.performance-relative { margin-left: auto; border-color: #e7e1d3; background: #f7f5ef; }
+.performance-relative strong { color: #455d5c; font-size: 12px; font-variant-numeric: tabular-nums; }
+.performance-chart { min-height: 260px; margin-top: 3px; }
+.performance-disclosure { margin: 0; color: #7e8b8d; font-size: 9px; line-height: 1.55; }
+.suitability-guidance { margin: 0 0 12px; padding: 9px 11px; border-left: 2px solid #b79b66; border-radius: 0 6px 6px 0; background: #f5f4ef; color: #4c6268; font-size: 10px; line-height: 1.5; }
 @media (max-width: 760px) {
   .mobile-menu-button { display: inline-flex; align-items: center; justify-content: center; order: -1; }
   .topbar { min-height: 56px; }
@@ -1951,6 +1964,10 @@ canvas.is-rotating { cursor: grabbing; }
   .market-globe-wrap { padding: 14px 12px 9px; }
   .market-globe-heading { align-items: flex-start; flex-direction: column; gap: 6px; }
   #market-globe { height: 240px; }
+  .performance-panel { margin-top: 0; }
+  .performance-summary { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+  .performance-relative { margin-left: 0; }
+  .performance-chart { min-height: 245px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
