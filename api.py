@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from database import PortfolioAllocation, PortfolioRun, SuitabilityProfile, get_session
+from wealthlens.instruments import search_instruments
 from wealthlens import (
     compute_returns,
     correlation_matrix,
@@ -51,6 +52,23 @@ def list_profiles() -> list[dict]:
         ]
     finally:
         session.close()
+
+
+@app.get("/api/instruments")
+def list_instruments(q: str = "", market: str = "B3", limit: int = 40) -> dict:
+    """Search the curated instrument directory; prices are provided separately."""
+    try:
+        items = search_instruments(q, market, limit)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    return {
+        "items": items,
+        "quote_feed": {
+            "status": "not_configured",
+            "message": "Catalogo de ativos sem cotacoes; conecte um provedor de market data.",
+        },
+    }
 
 
 @app.post("/api/optimize")
