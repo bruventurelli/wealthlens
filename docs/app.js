@@ -734,7 +734,7 @@ function renderFrontier3D(points) {
   if (sharpeRange) sharpeRange.textContent = formatRange(rangePoints.map((point) => sharpeOfPoint(point, chartState.rfRate)), decimalFormatter);
   const groups = groupByRelativeSharpe(mc, chartState.rfRate);
   const groupNames = ["Sharpe menor", "Sharpe intermedi\u00e1rio", "Sharpe maior"];
-  const groupColors = ["#d87570", "#d8b25f", "#4dc99b"];
+  const groupColors = ["#a9797d", "#8794a2", "#c2ced9"];
   const scenarioTraces = groups.map((group, index) => ({
     type: "scatter3d",
     mode: "markers",
@@ -748,7 +748,7 @@ function renderFrontier3D(points) {
   const frontierTrace = {
     type: "scatter3d", mode: "lines", name: chartState.frontierEstimated ? "Contorno estimado" : "Fronteira eficiente",
     x: frontierVolatility, y: frontierReturn, z: frontierSharpe,
-    line: { color: "#43d8aa", width: 7 },
+    line: { color: "#d3dde6", width: 7 },
     hoverinfo: "skip",
   };
   const traces = [...scenarioTraces, frontierTrace];
@@ -758,19 +758,19 @@ function renderFrontier3D(points) {
     const vol = Number(optimal.volatility);
     const sharpe = Number(optimal.sharpe ?? ((ret - chartState.rfRate) / Math.max(vol, 0.001)));
     if (Number.isFinite(ret) && Number.isFinite(vol) && Number.isFinite(sharpe)) {
-      traces.push({ type: "scatter3d", mode: "markers", name: "Carteira otimizada", x: [vol], y: [ret], z: [sharpe], marker: { size: 8, color: "#f1c76a", line: { color: "#fff3cc", width: 2 }, symbol: "diamond" }, hoverinfo: "skip" });
+      traces.push({ type: "scatter3d", mode: "markers", name: "Carteira otimizada", x: [vol], y: [ret], z: [sharpe], marker: { size: 8, color: "#c6aa73", line: { color: "#eee3c8", width: 2 }, symbol: "diamond" }, hoverinfo: "skip" });
     }
   }
-  const axis = () => ({ title: { text: "" }, showticklabels: false, showgrid: true, gridcolor: "#273638", zerolinecolor: "#40534e", backgroundcolor: "#101719", showbackground: true, showspikes: false });
+  const axis = () => ({ title: { text: "" }, showticklabels: false, showgrid: true, gridcolor: "#252d36", zerolinecolor: "#3b4651", backgroundcolor: "#11151a", showbackground: true, showspikes: false });
   const layout = {
     autosize: true,
     margin: { l: 4, r: 4, t: 2, b: 2 },
-    paper_bgcolor: "#0e1517",
+    paper_bgcolor: "#0e1217",
     showlegend: false,
     uirevision: "wealthlens-frontier-3d-v2",
-    font: { family: "DM Sans, sans-serif", color: "#a8b8b2", size: 10 },
+    font: { family: "DM Sans, sans-serif", color: "#aeb8c2", size: 10 },
     scene: {
-      bgcolor: "#0e1517",
+      bgcolor: "#0e1217",
       aspectmode: "manual",
       aspectratio: { x: 2.2, y: 1.6, z: 1.25 },
       xaxis: axis(),
@@ -1893,14 +1893,14 @@ function renderMarketGlobe(exposure) {
   wrap.hidden = false;
   const weights = points.map((point) => point.weight * 100);
   const trace = {
-    type: "scattergeo", mode: "markers+text", lon: points.map((point) => point.lon), lat: points.map((point) => point.lat),
-    text: points.map((point) => `${point.name}<br>${(point.weight * 100).toFixed(1)}%`), textposition: "top center",
-    hovertemplate: "%{text}<extra></extra>", marker: { size: weights.map((weight) => Math.max(13, Math.min(36, 11 + weight * 0.42))), color: "#b99862", opacity: 0.92, line: { color: "#f4f0e7", width: 1.4 } },
+    type: "scattergeo", mode: "markers", lon: points.map((point) => point.lon), lat: points.map((point) => point.lat),
+    text: points.map((point) => `${point.name}<br>Alocação: ${(point.weight * 100).toFixed(1)}%`),
+    hovertemplate: "%{text}<extra></extra>", marker: { size: weights.map((weight) => Math.max(13, Math.min(36, 11 + weight * 0.42))), color: "#b8c5d2", opacity: 0.9, line: { color: "#eef2f5", width: 1.2 } },
   };
   window.Plotly.newPlot(target, [trace], {
     margin: { l: 0, r: 0, t: 4, b: 0 }, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-    geo: { projection: { type: "orthographic", rotation: { lon: -38, lat: -8 }, scale: 1.16 }, showland: true, landcolor: "#e8eeec", showocean: true, oceancolor: "#f7f9f7", showcountries: true, countrycolor: "#c8d1cd", showcoastlines: true, coastlinecolor: "#b4c0bb", bgcolor: "rgba(0,0,0,0)", lataxis: { showgrid: true, gridcolor: "#dce4e0", gridwidth: 0.5 }, lonaxis: { showgrid: true, gridcolor: "#dce4e0", gridwidth: 0.5 } },
-    showlegend: false, font: { family: "DM Sans, sans-serif", color: "#405660", size: 11 },
+    geo: { projection: { type: "orthographic", rotation: { lon: -38, lat: -8 }, scale: 1.16 }, showland: true, landcolor: "#252c34", showocean: true, oceancolor: "#0d1116", showcountries: true, countrycolor: "#414b56", showcoastlines: true, coastlinecolor: "#5a6672", bgcolor: "rgba(0,0,0,0)", lataxis: { showgrid: true, gridcolor: "#222a33", gridwidth: 0.5 }, lonaxis: { showgrid: true, gridcolor: "#222a33", gridwidth: 0.5 } },
+    showlegend: false, font: { family: "DM Sans, sans-serif", color: "#b6c0ca", size: 11 },
   }, { displayModeBar: false, responsive: true });
 }
 
@@ -1922,14 +1922,14 @@ function renderPerformanceComparison(series, source) {
   summary.innerHTML = `<div class="performance-stat"><span>Carteira</span><strong>${portfolioReturn >= 0 ? "+" : ""}${portfolioReturn.toFixed(1)}%</strong></div><div class="performance-stat"><span>${escapeHtml(series.benchmark_name || "Referência")}</span><strong>${benchmarkReturn >= 0 ? "+" : ""}${benchmarkReturn.toFixed(1)}%</strong></div><div class="performance-relative"><span>Diferença acumulada</span><strong>${sign}${relativeReturn.toFixed(1)} p.p.</strong></div>`;
   setText("performance-source", `SÉRIE HISTÓRICA · ${source || "FONTE INDISPONÍVEL"}`);
   window.Plotly.react(target, [
-    { x: dates, y: portfolio, type: "scatter", mode: "lines", name: "Carteira otimizada", line: { color: "#174d5c", width: 2.6 }, hovertemplate: "%{x|%d %b %Y}<br>Carteira · %{y:.1f}<extra></extra>" },
-    { x: dates, y: benchmark, type: "scatter", mode: "lines", name: series.benchmark_name || "Referência", line: { color: "#b99862", width: 2.2 }, hovertemplate: "%{x|%d %b %Y}<br>Referência · %{y:.1f}<extra></extra>" },
+    { x: dates, y: portfolio, type: "scatter", mode: "lines", name: "Carteira otimizada", line: { color: "#d3dde6", width: 2.5 }, hovertemplate: "%{x|%d %b %Y}<br>Carteira · %{y:.1f}<extra></extra>" },
+    { x: dates, y: benchmark, type: "scatter", mode: "lines", name: series.benchmark_name || "Referência", line: { color: "#b8a675", width: 2 }, hovertemplate: "%{x|%d %b %Y}<br>Referência · %{y:.1f}<extra></extra>" },
   ], {
     autosize: true, height: 292, margin: { l: 48, r: 18, t: 10, b: 38 }, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-    font: { family: "DM Sans, sans-serif", color: "#62757a", size: 10 }, hovermode: "x unified",
-    xaxis: { showgrid: false, zeroline: false, tickfont: { size: 9 }, linecolor: "#d9e1df" },
-    yaxis: { title: { text: "Índice (base 100)", font: { size: 9 } }, gridcolor: "#e7ecea", zeroline: false, tickfont: { size: 9 }, ticksuffix: "" },
+    font: { family: "DM Sans, sans-serif", color: "#a8b2bd", size: 10 }, hovermode: "x unified",
+    xaxis: { showgrid: false, zeroline: false, tickfont: { size: 9 }, linecolor: "#343d47" },
+    yaxis: { title: { text: "Índice (base 100)", font: { size: 9 } }, gridcolor: "#242b33", zeroline: false, tickfont: { size: 9 }, ticksuffix: "" },
     legend: { orientation: "h", x: 0, y: 1.12, font: { size: 10 } },
-    shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: 100, y1: 100, line: { color: "#aebcba", width: 1, dash: "dot" } }],
+    shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: 100, y1: 100, line: { color: "#606a75", width: 1, dash: "dot" } }],
   }, { displayModeBar: false, responsive: true });
 }
