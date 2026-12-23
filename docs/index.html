@@ -1,172 +1,456 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WealthLens | Otimização de Carteiras &amp; Suitability</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap"
-    rel="stylesheet"
-  />
-  <link rel="stylesheet" href="./styles.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f3f4f2">
+  <meta name="description" content="WealthLens — Plataforma de inteligência de investimentos e análise de carteiras.">
+  <title>WealthLens | Inteligência de Investimentos</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/instrument-picker.css">
+  <script src="https://cdn.plot.ly/plotly-4.1.1.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+  <script src="/static/instrument-picker.js" defer></script>
 </head>
+
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <div class="brand-emblem" aria-hidden="true">WL</div>
-        <div class="brand-copy">
-          <h1>WealthLens</h1>
-          <p>Otimização de Carteiras (Markowitz) &amp; Suitability</p>
-        </div>
+  <div class="app-shell">
+
+    <aside class="sidebar">
+      <a class="sidebar-brand" href="#overview" aria-label="WealthLens início">
+        <span class="brand-emblem">W</span>
+        <span class="brand-copy">
+          <strong>WEALTHLENS</strong>
+          <small>INTELIGÊNCIA DE INVESTIMENTOS</small>
+        </span>
+      </a>
+
+      <div class="sidebar-section">
+        <span class="sidebar-label">AMBIENTE DE TRABALHO</span>
+
+        <nav class="sidebar-nav" aria-label="Navegação principal">
+          <a class="nav-item is-active" href="#overview">
+            <span class="nav-icon">◫</span>
+            <span>Visão Geral</span>
+            <span class="nav-indicator"></span>
+          </a>
+
+          <a class="nav-item" href="#portfolio">
+            <span class="nav-icon">▤</span>
+            <span>Carteira</span>
+          </a>
+
+          <a class="nav-item" href="#analytics">
+            <span class="nav-icon">⌁</span>
+            <span>Análises</span>
+          </a>
+
+          <a class="nav-item" href="#optimization">
+            <span class="nav-icon">◎</span>
+            <span>Otimização</span>
+          </a>
+
+          <a class="nav-item" href="#suitability">
+            <span class="nav-icon">◇</span>
+            <span>Adequação</span>
+          </a>
+        </nav>
       </div>
 
-      <div class="topbar-actions">
-        <span class="status-pill" id="mode-badge">GitHub Pages</span>
-        <button type="button" class="btn-secondary" id="btn-export-json">Exportar JSON</button>
-        <button type="button" class="btn-secondary" id="btn-export-csv">Exportar CSV</button>
-      </div>
-    </div>
-  </header>
+      <div class="sidebar-section">
+        <span class="sidebar-label">INTELIGÊNCIA</span>
 
-  <main class="container">
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <p class="eyebrow">Simulação</p>
-          <h2>Parâmetros da Carteira</h2>
-        </div>
-        <span class="meta-label" id="source-tag">Motor Markowitz JS</span>
+        <nav class="sidebar-nav" aria-label="Ferramentas">
+          <a class="nav-item" href="#global-exposure">
+            <span class="nav-icon">◎</span>
+            <span>Exposição Geográfica</span>
+          </a>
+
+          <a class="nav-item" href="#reports">
+            <span class="nav-icon">▧</span>
+            <span>Relatórios e Histórico</span>
+          </a>
+        </nav>
       </div>
 
-      <form id="optimize-form" class="form-grid">
-        <label class="field span-2">
-          <span>Ativos (separados por vírgula)</span>
-          <input type="text" id="tickers" value="PETR4.SA, VALE3.SA, ITUB4.SA, BOVA11.SA" required />
-        </label>
-
-        <label class="field">
-          <span>Taxa Livre de Risco (% a.a.)</span>
-          <input type="number" id="rf" step="0.1" min="0" max="100" value="10.5" required />
-        </label>
-
-        <div class="field span-full">
-          <span class="field-title">Perfil do Investidor</span>
-          <div class="pill-track" role="tablist" aria-label="Perfil de Suitability">
-            <div class="pill-glider" id="pill-glider"></div>
-            <button type="button" class="pill-btn" data-profile="Conservador" role="tab" aria-selected="false">Conservador</button>
-            <button type="button" class="pill-btn is-active" data-profile="Moderado" role="tab" aria-selected="true">Moderado</button>
-            <button type="button" class="pill-btn" data-profile="Arrojado" role="tab" aria-selected="false">Arrojado</button>
-          </div>
-          <p id="profile-desc" class="helper-text"></p>
+      <div class="sidebar-bottom">
+        <div class="sidebar-status">
+          <span class="status-dot"></span>
+          <span>Motor de investimentos</span>
+          <strong id="mode-badge">Conectando</strong>
         </div>
 
-        <div class="actions-row span-full">
-          <button type="submit" id="btn-run" class="btn-primary">
-            <span class="btn-label">Otimizar &amp; Salvar</span>
-            <span class="btn-progress" id="btn-progress" aria-hidden="true"></span>
+        <div class="sidebar-version">
+          <span>WEALTHLENS</span>
+          <span>VERSÃO 2.0</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="breadcrumb-muted">Ambiente de trabalho</span>
+          <span class="breadcrumb-separator">/</span>
+          <span class="breadcrumb-current">Visão Geral</span>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="environment-label">DEMONSTRAÇÃO</span>
+
+          <button class="btn-secondary" id="btn-export-json" type="button">
+            Exportar JSON
           </button>
 
-          <button type="button" id="btn-hold-clear" class="btn-hold" aria-label="Segure 1.2s para limpar histórico">
-            <span class="hold-fill" id="hold-fill" aria-hidden="true"></span>
-            <span class="hold-text" id="hold-text">Segure 1.2s para limpar histórico</span>
+          <button class="btn-secondary" id="btn-export-csv" type="button">
+            Exportar CSV
           </button>
         </div>
-      </form>
-    </section>
+      </header>
 
-    <section class="kpi-grid" id="kpi-grid">
-      <article class="panel kpi">
-        <span>Retorno Esperado</span>
-        <strong id="kpi-return" class="skeleton-text">—</strong>
-      </article>
-      <article class="panel kpi">
-        <span>Volatilidade Anual</span>
-        <strong id="kpi-vol" class="skeleton-text">—</strong>
-      </article>
-      <article class="panel kpi">
-        <span>Índice de Sharpe</span>
-        <strong id="kpi-sharpe" class="skeleton-text">—</strong>
-      </article>
-      <article class="panel kpi">
-        <span>Drawdown Máx. Benchmark</span>
-        <strong id="kpi-dd" class="skeleton-text is-beige-kpi">—</strong>
-      </article>
-    </section>
+      <div class="page-content">
 
-    <section class="split-grid">
-      <article class="panel">
-        <div class="panel-head">
+        <section class="page-heading" id="overview">
           <div>
-            <p class="eyebrow">Risco &times; Retorno</p>
-            <h2>Fronteira Eficiente</h2>
+            <div class="eyebrow">INTELIGÊNCIA DE INVESTIMENTOS</div>
+            <h1>Visão Geral <span>da Carteira</span></h1>
+            <p class="page-subtitle">
+              Uma visão abrangente do desempenho, dos riscos e da alocação da carteira.
+            </p>
           </div>
-          <div class="legend">
-            <span><i class="swatch swatch-beige"></i> Carteiras</span>
-            <span><i class="swatch swatch-emerald"></i> Ótimo</span>
+
+          <div class="heading-meta">
+            <span class="heading-meta-label">ESTADO DA PLATAFORMA</span>
+            <span class="heading-meta-value">
+              <span class="status-dot"></span>
+              Motor WealthLens
+            </span>
           </div>
-        </div>
+        </section>
 
-        <div class="canvas-shell" id="canvas-shell">
-          <canvas id="frontier-canvas" width="680" height="340"></canvas>
-          <div class="chart-tooltip" id="chart-tooltip" hidden></div>
-        </div>
-        <p class="chart-caption" id="chart-readout">Passe o mouse ou toque em um ponto para inspecionar.</p>
-      </article>
+        <section class="kpi-grid" aria-label="Indicadores da carteira">
 
-      <article class="panel">
-        <div class="panel-head">
-          <div>
-            <p class="eyebrow">Distribuição</p>
-            <h2>Alocação Otimizada</h2>
+          <article class="kpi">
+            <div class="kpi-top">
+              <span>RETORNO ANUALIZADO</span>
+              <span class="kpi-symbol">↗</span>
+            </div>
+            <strong id="kpi-return">--</strong>
+            <small>Carteira otimizada</small>
+            <div class="kpi-accent"></div>
+          </article>
+
+          <article class="kpi">
+            <div class="kpi-top">
+              <span>VOLATILIDADE</span>
+              <span class="kpi-symbol">⌁</span>
+            </div>
+            <strong id="kpi-vol">--</strong>
+            <small>Risco anualizado</small>
+            <div class="kpi-accent"></div>
+          </article>
+
+          <article class="kpi">
+            <div class="kpi-top">
+              <span>ÍNDICE DE SHARPE</span>
+              <span class="kpi-symbol">◈</span>
+            </div>
+            <strong id="kpi-sharpe">--</strong>
+            <small>Retorno ajustado ao risco</small>
+            <div class="kpi-accent"></div>
+          </article>
+
+          <article class="kpi">
+            <div class="kpi-top">
+              <span>PERDA MÁXIMA ACUMULADA</span>
+              <span class="kpi-symbol">↘</span>
+            </div>
+            <strong id="kpi-dd">--</strong>
+            <small>Queda máxima do índice de referência</small>
+            <div class="kpi-accent"></div>
+          </article>
+
+        </section>
+
+        <section class="dashboard-grid">
+
+          <article class="panel optimization-panel" id="optimization">
+            <div class="panel-head">
+              <div>
+                <div class="eyebrow">CONSTRUÇÃO DE CARTEIRA</div>
+                <h2>Laboratório de Otimização</h2>
+                <p class="panel-description">
+                  Configure os ativos disponíveis e os parâmetros de risco.
+                </p>
+              </div>
+              <span class="panel-tag">MODELO DE MARKOWITZ</span>
+            </div>
+
+            <form id="optimize-form">
+
+              <div class="form-grid">
+
+                <label class="field span-full" for="tickers">
+                  <span>Universo de investimentos</span>
+                  <input
+                    id="tickers"
+                    name="tickers"
+                    type="text"
+                    value="PETR4.SA, VALE3.SA, ITUB4.SA, BOVA11.SA"
+                    placeholder="PETR4.SA, VALE3.SA..."
+                    autocomplete="off"
+                  >
+                  <small>Separe os códigos dos ativos por vírgulas.</small>
+                </label>
+
+                <label class="field span-full" for="rf">
+                  <span>Taxa livre de risco (anual)</span>
+                  <input
+                    id="rf"
+                    name="rf"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    value="10.5"
+                  >
+                </label>
+
+                <div class="field span-full">
+                  <span>Perfil do investidor</span>
+
+                  <div class="pill-track">
+                    <div class="pill-glider" id="pill-glider"></div>
+
+                    <button
+                      class="pill-btn"
+                      type="button"
+                      data-profile="Conservador"
+                    >
+                      Conservador
+                    </button>
+
+                    <button
+                      class="pill-btn is-active"
+                      type="button"
+                      data-profile="Moderado"
+                    >
+                      Moderado
+                    </button>
+
+                    <button
+                      class="pill-btn"
+                      type="button"
+                      data-profile="Arrojado"
+                    >
+                      Arrojado
+                    </button>
+                  </div>
+
+                  <p class="helper-text" id="profile-desc">
+                    Selecione um perfil de investidor para consultar suas diretrizes de alocação.
+                  </p>
+                </div>
+
+              </div>
+
+              <div class="actions-row">
+                <button class="btn-primary" id="btn-run" type="submit">
+                  <span class="btn-progress" id="btn-progress"></span>
+                  <span class="btn-label">Executar otimização</span>
+                  <span class="btn-arrow">→</span>
+                </button>
+
+                <button
+                  class="btn-hold"
+                  id="btn-hold-clear"
+                  type="button"
+                >
+                  <span class="hold-fill" id="hold-fill"></span>
+                  <span class="hold-text" id="hold-text">Mantenha pressionado para limpar o histórico</span>
+                </button>
+              </div>
+
+            </form>
+          </article>
+
+          <article class="panel allocation-panel" id="portfolio">
+            <div class="panel-head">
+              <div>
+                <div class="eyebrow">DISTRIBUIÇÃO DE CAPITAL</div>
+                <h2>Alocação de Ativos</h2>
+                <p class="panel-description">
+                  Distribuição dos pesos dos ativos na carteira otimizada.
+                </p>
+              </div>
+              <span class="panel-tag">DISTRIBUIÇÃO DOS PESOS</span>
+            </div>
+
+            <div id="weights-bars" class="weights-bars">
+              <div class="empty-state">
+                <span class="empty-state-icon">◈</span>
+                <p>A alocação da carteira será apresentada aqui.</p>
+                <small>Execute uma otimização para gerar os resultados.</small>
+              </div>
+            </div>
+
+            <div class="allocation-footer">
+              <span>Modelo de alocação</span>
+              <strong>Maior Índice de Sharpe</strong>
+            </div>
+          </article>
+
+        </section>
+
+        <section class="panel chart-panel" id="analytics">
+          <div class="panel-head chart-panel-head">
+            <div>
+              <div class="eyebrow">ANÁLISE DE RISCO E RETORNO</div>
+              <h2>Fronteira Eficiente</h2>
+              <p class="panel-description">
+                Monte Carlo, fronteira eficiente de Markowitz e carteira de maior Sharpe.
+              </p>
+            </div>
+
+            <div class="chart-legend">
+              <span><i class="legend-dot legend-sharpe-low"></i> Sharpe menor</span>
+              <span><i class="legend-dot legend-sharpe-mid"></i> Sharpe intermediario</span>
+              <span><i class="legend-dot legend-sharpe-high"></i> Sharpe maior</span>
+              <span><i class="legend-dot legend-frontier"></i> <span id="frontier-label">Fronteira eficiente</span></span>
+              <span><i class="legend-dot legend-optimal"></i> Carteira otimizada</span>
+              <button type="button" class="chart-reset-button" id="chart-reset" hidden>Restaurar vista</button>
+              <div class="chart-view-switch" role="group" aria-label="Modo do grafico">
+                <button type="button" class="chart-view-button" data-chart-view="2d" aria-pressed="false">2D</button>
+                <button type="button" class="chart-view-button is-active" data-chart-view="3d" aria-pressed="true">3D</button>
+              </div>
+            </div>
           </div>
-        </div>
-        <div id="weights-bars" class="bars">
-          <div class="skeleton-bar"></div>
-          <div class="skeleton-bar"></div>
-          <div class="skeleton-bar"></div>
-        </div>
-        <div id="suitability-box" class="mandate-note"></div>
-      </article>
-    </section>
 
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <p class="eyebrow">Registro</p>
-          <h2>Histórico de Simulações</h2>
-        </div>
-        <span class="meta-label" id="storage-label">Armazenamento local</span>
+          <div class="chart-container">
+            <div class="chart-axis-label">RETORNO ESPERADO</div>
+
+            <div class="canvas-shell">
+              <div id="frontier-3d" class="frontier-3d" hidden aria-label="Grafico 3D de risco, retorno esperado e Sharpe"></div>
+              <div id="frontier-axis-key" class="frontier-axis-key" hidden aria-label="Eixos do grafico">
+                <span><b>X</b> Risco <small id="axis-risk-range">—</small></span>
+                <span><b>Y</b> Retorno <small id="axis-return-range">—</small></span>
+                <span><b>Z</b> Sharpe <small id="axis-sharpe-range">—</small></span>
+              </div>
+              <canvas id="frontier-canvas">
+                Visualização da fronteira eficiente.
+              </canvas>
+
+              <div class="chart-tooltip" id="chart-tooltip"></div>
+            </div>
+
+            <div class="chart-readout" id="chart-readout">
+              Execute uma otimização para explorar as simulações de carteiras.
+            </div>
+
+            <div class="chart-x-label">VOLATILIDADE ANUALIZADA</div>
+          </div>
+        </section>
+
+        <section class="dashboard-grid secondary-grid">
+
+          <article class="panel suitability-panel" id="suitability">
+            <div class="panel-head">
+              <div>
+                <div class="eyebrow">DIRETRIZES DO INVESTIDOR</div>
+                <h2>Perfil de Adequação</h2>
+                <p class="panel-description">
+                  Diretrizes de alocação de acordo com o perfil selecionado.
+                </p>
+              </div>
+              <span class="panel-tag">PERFIL DE RISCO</span>
+            </div>
+
+            <div id="suitability-box">
+              <div class="empty-state">
+                <span class="empty-state-icon">◇</span>
+                <p>Execute uma otimização para comparar a carteira com o perfil selecionado.</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="panel reports-panel" id="reports">
+            <div class="panel-head">
+              <div>
+                <div class="eyebrow">GESTÃO DE DADOS</div>
+                <h2>Relatórios e Histórico</h2>
+                <p class="panel-description">
+                  Otimizações de carteiras geradas anteriormente.
+                </p>
+              </div>
+              <span class="panel-tag" id="storage-label">BANCO DE DADOS LOCAL</span>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Data</th>
+                    <th>Perfil</th>
+                    <th>Retorno</th>
+                    <th>Volatilidade</th>
+                    <th>Sharpe</th>
+                  </tr>
+                </thead>
+
+                <tbody id="history-body">
+                  <tr>
+                    <td colspan="5" class="empty-table">
+                      Nenhum histórico de otimização disponível.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+        </section>
+
+        <section class="dashboard-grid" id="global-exposure">
+          <article class="panel exposure-panel">
+            <div class="panel-head">
+              <div>
+                <div class="eyebrow">DIVERSIFICAÇÃO DA CARTEIRA</div>
+                <h2>Exposição por Mercado</h2>
+                <p class="panel-description">Distribuição dos pesos por mercado de listagem e setor.</p>
+              </div>
+              <span class="panel-tag">COMPOSIÇÃO</span>
+            </div>
+            <div id="exposure-box">
+              <div class="empty-state">
+                <span class="empty-state-icon">◎</span>
+                <p>Execute uma otimização para ver a distribuição dos ativos selecionados.</p>
+              </div>
+            </div>
+            <p class="data-scope-note">A classificação representa o mercado de listagem. ETFs são classificados pelo mercado em que são negociados; a exposição econômica subjacente exige dados de composição do provedor.</p>
+          </article>
+        </section>
+
+        <footer class="app-footer">
+          <div class="footer-brand">
+            <span class="footer-mark">W</span>
+            <span>WEALTHLENS</span>
+          </div>
+
+          <span>Plataforma de Inteligência de Investimentos</span>
+          <span>Análise de carteiras orientada por dados</span>
+        </footer>
+
       </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Data</th>
-              <th>Perfil</th>
-              <th>Fonte</th>
-              <th>Retorno</th>
-              <th>Vol.</th>
-              <th>Sharpe</th>
-              <th>Pesos</th>
-            </tr>
-          </thead>
-          <tbody id="history-body">
-            <tr><td colspan="8"><div class="skeleton-bar"></div></td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <footer class="claude-footer">
-      bruno venturelli brasília 2026
-    </footer>
-  </main>
+    </main>
+  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="./app.js"></script>
 </body>
 </html>

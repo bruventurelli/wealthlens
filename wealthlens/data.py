@@ -32,7 +32,13 @@ def fetch_prices(
 
     if yf is not None:
         try:
-            raw = yf.download(tickers, period=period, auto_adjust=True, progress=False)
+            raw = yf.download(
+                tickers,
+                period=period,
+                auto_adjust=True,
+                progress=False,
+                timeout=10,
+            )
             if isinstance(raw, pd.DataFrame) and not raw.empty:
                 close = raw["Close"] if "Close" in raw.columns else raw
                 if isinstance(close, pd.Series):

@@ -1,314 +1,321 @@
+
+"use strict";
+
+/* =========================================================
+   WEALTHLENS — APLICAÇÃO FRONT-END
+   API obrigatória para resultados financeiros.
+   Nenhuma métrica de mercado é inventada no navegador.
+========================================================= */
+
+const API_BASE = "";
 const STORAGE_KEY = "wealthlens_v3_history";
 
 const PROFILES = {
   Conservador: {
     name: "Conservador",
-    description: "Preservação de capital, baixa tolerância a oscilações e liquidez prioritária.",
+    description:
+      "Preservação de capital, baixa tolerância a oscilações e prioridade à liquidez.",
     target_rf_pct: 75,
     target_rv_pct: 25,
-    tilt: 0.45,
   },
+
   Moderado: {
     name: "Moderado",
-    description: "Equilíbrio entre renda recorrente, proteção real e crescimento de longo prazo.",
+    description:
+      "Equilíbrio entre renda recorrente, proteção real e crescimento de longo prazo.",
     target_rf_pct: 50,
     target_rv_pct: 50,
-    tilt: 1.0,
   },
+
   Arrojado: {
     name: "Arrojado",
-    description: "Horizonte estendido com maior exposição a risco de mercado para ganho composto.",
+    description:
+      "Horizonte estendido e maior tolerância ao risco de mercado, com foco no crescimento.",
     target_rf_pct: 20,
     target_rv_pct: 80,
-    tilt: 1.45,
   },
 };
 
 let currentProfile = "Moderado";
 let lastExportPayload = null;
 let isApiAvailable = false;
+let availableProfiles = [];
 
 let chartState = {
   points: [],
+  simulationPoints: [],
+  frontierEstimated: false,
   optPoint: null,
   rfRate: 0.105,
   bounds: null,
   hoverIdx: -1,
   pinnedIdx: -1,
+  coords: [],
+  viewMode: "3d",
+  rotationX: -0.34,
+  rotationY: -0.52,
 };
 
-function showToast(msg) {
-  const el = document.getElementById("toast");
-  el.textContent = msg;
-  el.classList.add("is-visible");
-  clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.remove("is-visible"), 2400);
+let toastTimeout = null;
+
+/* =========================================================
+   ELEMENTOS E FUNÇÕES AUXILIARES
+========================================================= */
+
+function getElement(id) {
+  return document.getElementById(id);
 }
 
-function setLoadingState(isLoading) {
-  const btn = document.getElementById("btn-run");
-  btn.disabled = isLoading;
-  btn.classList.toggle("is-loading", isLoading);
-  btn.querySelector(".btn-label").textContent = isLoading ? "Otimizando..." : "Otimizar & Salvar";
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => {
+    const entities = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;",
+    };
 
-  ["kpi-return", "kpi-vol", "kpi-sharpe", "kpi-dd"].forEach((id) => {
-    document.getElementById(id).classList.toggle("is-loading", isLoading);
+    return entities[character];
   });
 }
+
+function showToast(message) {
+  const element = getElement("toast");
+
+  if (!element) return;
+
+  element.textContent = message;
+  element.classList.add("is-visible");
+
+  if (toastTimeout) {
+    clearTimeout(toastTimeout);
+  }
+
+  toastTimeout = setTimeout(() => {
+    element.classList.remove("is-visible");
+  }, 3200);
+}
+
+function formatPercentage(value, decimals = 2) {
+  const number = Number(value);
+
+  if (!Number.isFinite(number)) {
+    return "—";
+  }
+
+  return `${(number * 100).toFixed(decimals)}%`;
+}
+
+function formatNumber(value, decimals = 2) {
+  const number = Number(value);
+
+  if (!Number.isFinite(number)) {
+    return "—";
+  }
+
+  return number.toFixed(decimals);
+}
+
+function formatDate(value) {
+  if (!value) return "—";
+
+  return escapeHtml(value);
+}
+
+function setText(id, value) {
+  const element = getElement(id);
+
+  if (element) {
+    element.textContent = value;
+  }
+}
+
+function setApiStatus(available, message) {
+  isApiAvailable = available;
+
+  const badge = getElement("mode-badge");
+  const source = getElement("source-tag");
+
+  if (badge) {
+    badge.textContent = message;
+  }
+
+  if (source && !lastExportPayload) {
+    source.textContent = available
+      ? "FastAPI + SQLite"
+      : "API indisponível";
+  }
+}
+
+async function fetchJson(url, options = {}) {
+  let response;
+
+  try {
+    response = await fetch(`${API_BASE}${url}`, {
+      ...options,
+      signal: options.signal || AbortSignal.timeout(45000),
+    });
+  } catch (error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError") {
+      throw new Error("A solicitação demorou demais. Tente novamente; a busca de preços agora usa fallback após 10 segundos.");
+    }
+
+    throw error;
+  }
+
+  let data;
+
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error("O servidor retornou uma resposta inválida.");
+  }
+
+  if (!response.ok) {
+    const detail =
+      typeof data.detail === "string"
+        ? data.detail
+        : "Não foi possível concluir a solicitação.";
+
+    throw new Error(detail);
+  }
+
+  return data;
+}
+
+/* =========================================================
+   PERFIL DO INVESTIDOR
+========================================================= */
 
 function syncPillGlider() {
-  const pills = [...document.querySelectorAll(".pill-btn")];
-  const idx = Math.max(0, pills.findIndex((p) => p.dataset.profile === currentProfile));
-  pills.forEach((p, i) => {
-    const active = i === idx;
-    p.classList.toggle("is-active", active);
-    p.setAttribute("aria-selected", String(active));
-  });
-  document.getElementById("pill-glider").style.transform = `translateX(${idx * 100}%)`;
+  const pills = [
+    ...document.querySelectorAll(".pill-btn"),
+  ];
 
-  const meta = PROFILES[currentProfile];
-  document.getElementById("profile-desc").textContent =
-    `${meta.description} Alocação alvo: ${meta.target_rf_pct}% Renda Fixa / ${meta.target_rv_pct}% Renda Variável.`;
-}
+  const index = Math.max(
+    0,
+    pills.findIndex(
+      (pill) => pill.dataset.profile === currentProfile
+    )
+  );
 
-function seededRand(seed) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-}
+  pills.forEach((pill, pillIndex) => {
+    const active = pillIndex === index;
 
-function optimizeClientSide(tickers, rfRate, profileName) {
-  const meta = PROFILES[profileName] || PROFILES.Moderado;
-  const seedStr = `${tickers.join("|")}|${profileName}|${rfRate.toFixed(3)}`;
-  let hash = 2166136261;
-  for (let i = 0; i < seedStr.length; i += 1) {
-    hash ^= seedStr.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const rand = seededRand(hash);
+    pill.classList.toggle("is-active", active);
 
-  const rawScores = tickers.map((t, i) => {
-    const base = 0.65 + rand() * 0.9;
-    const factor = t.includes("BOVA") || t.includes("IVVB") ? 0.9 : 1.0;
-    return Math.max(0.05, base * factor * (1 + i * 0.03));
-  });
-  const sum = rawScores.reduce((a, b) => a + b, 0);
-  const weights = {};
-  tickers.forEach((t, i) => {
-    weights[t] = Number((rawScores[i] / sum).toFixed(4));
+    pill.setAttribute(
+      "aria-selected",
+      String(active)
+    );
   });
 
-  const frontier = [];
-  for (let i = 0; i < 280; i += 1) {
-    const vol = 0.08 + rand() * 0.24;
-    const ret = rfRate * 0.75 + vol * (0.38 + rand() * 0.48) * (0.82 + meta.tilt * 0.14);
-    frontier.push({ volatility: vol, return: ret });
+  const glider = getElement("pill-glider");
+
+  if (glider) {
+    glider.style.transform = `translateX(${index * 100}%)`;
   }
 
-  const volatility = 0.13 + rand() * 0.08;
-  const expectedReturn = Math.max(rfRate + 0.015, rfRate * 0.9 + volatility * (0.68 + meta.tilt * 0.12));
-  const sharpe = (expectedReturn - rfRate) / Math.max(volatility, 0.001);
-  const benchmarkDrawdown = -(0.11 + rand() * 0.14);
+  const profile = PROFILES[currentProfile];
 
-  return {
-    id: Date.now(),
-    source: "Markowitz-JS",
-    profile: meta,
-    metrics: {
-      expected_return: expectedReturn,
-      volatility,
-      sharpe,
-      benchmark_drawdown: benchmarkDrawdown,
-    },
-    weights,
-    frontier_points: frontier,
-  };
+  if (!profile) return;
+
+  setText(
+    "profile-desc",
+    `${profile.description} Alocação de referência: ${profile.target_rf_pct}% em Renda Fixa / ${profile.target_rv_pct}% em Renda Variável.`
+  );
 }
 
-function renderFrontierCanvas() {
-  const canvas = document.getElementById("frontier-canvas");
-  const ctx = canvas.getContext("2d");
-  const w = canvas.width;
-  const h = canvas.height;
-  const pad = 46;
+function setupProfileSelection() {
+  document.querySelectorAll(".pill-btn").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      const profileName = pill.dataset.profile;
 
-  ctx.fillStyle = "#F3EFE6";
-  ctx.fillRect(0, 0, w, h);
+      if (!PROFILES[profileName]) return;
 
-  const { points, optPoint, rfRate, hoverIdx, pinnedIdx } = chartState;
-  if (!points.length) return;
+      currentProfile = profileName;
 
-  const vols = points.map((p) => p.volatility);
-  const rets = points.map((p) => p.return);
-  const minX = Math.min(...vols) * 0.95;
-  const maxX = Math.max(...vols) * 1.05;
-  const minY = Math.min(...rets) * 0.95;
-  const maxY = Math.max(...rets) * 1.05;
-
-  const toX = (v) => pad + ((v - minX) / (maxX - minX || 1)) * (w - pad * 2);
-  const toY = (r) => h - pad - ((r - minY) / (maxY - minY || 1)) * (h - pad * 2);
-
-  chartState.bounds = { minX, maxX, minY, maxY, toX, toY };
-
-  // Grade e eixos sólidos
-  ctx.strokeStyle = "#CFC6B4";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(pad, pad * 0.6);
-  ctx.lineTo(pad, h - pad);
-  ctx.lineTo(w - pad * 0.6, h - pad);
-  ctx.stroke();
-
-  ctx.fillStyle = "#4C5852";
-  ctx.font = "11px Inter, sans-serif";
-  ctx.fillText(`${(minY * 100).toFixed(0)}%`, 8, h - pad);
-  ctx.fillText(`${(maxY * 100).toFixed(0)}%`, 8, pad * 0.85);
-  ctx.fillText(`Vol ${(minX * 100).toFixed(0)}%`, pad, h - 14);
-  ctx.fillText(`Vol ${(maxX * 100).toFixed(0)}%`, w - pad - 42, h - 14);
-
-  // Pontos simulados
-  const coords = points.map((p) => ({ x: toX(p.volatility), y: toY(p.return) }));
-  chartState.coords = coords;
-
-  coords.forEach((c, idx) => {
-    const isSelected = idx === hoverIdx || idx === pinnedIdx;
-    ctx.fillStyle = isSelected ? "#004225" : "#7A8D83";
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, isSelected ? 4.8 : 2.6, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  // Ponto ótimo
-  if (optPoint) {
-    const ox = toX(optPoint.volatility);
-    const oy = toY(optPoint.expected_return ?? optPoint.return);
-
-    ctx.strokeStyle = "#004225";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(ox, oy, 10, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.fillStyle = "#009956";
-    ctx.beginPath();
-    ctx.arc(ox, oy, 6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const activeIdx = hoverIdx >= 0 ? hoverIdx : pinnedIdx;
-  const tooltip = document.getElementById("chart-tooltip");
-  const readout = document.getElementById("chart-readout");
-
-  if (activeIdx >= 0 && points[activeIdx]) {
-    const pt = points[activeIdx];
-    const sharpe = (pt.return - rfRate) / Math.max(pt.volatility, 0.001);
-    tooltip.hidden = false;
-    tooltip.textContent =
-      `Ret: ${(pt.return * 100).toFixed(2)}% | Vol: ${(pt.volatility * 100).toFixed(2)}% | Sharpe: ${sharpe.toFixed(2)}`;
-    readout.textContent =
-      `${pinnedIdx >= 0 ? "Ponto fixado" : "Inspeção"}: Retorno ${(pt.return * 100).toFixed(2)}%, Volatilidade ${(pt.volatility * 100).toFixed(2)}%, Sharpe ${sharpe.toFixed(2)}.`;
-  } else {
-    tooltip.hidden = true;
-    readout.textContent = "Passe o mouse ou toque em um ponto para inspecionar; clique para fixar.";
-  }
-}
-
-function setupChartInteractivity() {
-  const canvas = document.getElementById("frontier-canvas");
-
-  const findNearest = (clientX, clientY) => {
-    const coords = chartState.coords || [];
-    if (!coords.length) return -1;
-    const rect = canvas.getBoundingClientRect();
-    const x = ((clientX - rect.left) / rect.width) * canvas.width;
-    const y = ((clientY - rect.top) / rect.height) * canvas.height;
-
-    let best = -1;
-    let bestDist = 26;
-    coords.forEach((c, idx) => {
-      const d = Math.hypot(c.x - x, c.y - y);
-      if (d < bestDist) {
-        bestDist = d;
-        best = idx;
-      }
+      syncPillGlider();
     });
-    return best;
-  };
-
-  canvas.addEventListener("pointermove", (e) => {
-    chartState.hoverIdx = findNearest(e.clientX, e.clientY);
-    renderFrontierCanvas();
-  });
-
-  canvas.addEventListener("pointerleave", () => {
-    chartState.hoverIdx = -1;
-    renderFrontierCanvas();
-  });
-
-  canvas.addEventListener("click", (e) => {
-    const idx = findNearest(e.clientX, e.clientY);
-    chartState.pinnedIdx = chartState.pinnedIdx === idx ? -1 : idx;
-    renderFrontierCanvas();
   });
 }
 
-function renderWeights(weights, profile) {
-  const container = document.getElementById("weights-bars");
-  container.innerHTML = Object.entries(weights)
-    .map(([ticker, weight]) => {
-      const pct = (weight * 100).toFixed(1);
-      return `
-        <div class="bar-row">
-          <div class="bar-header"><span>${ticker}</span><strong>${pct}%</strong></div>
-          <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-        </div>
-      `;
-    })
-    .join("");
+/* =========================================================
+   ESTADO DE CARREGAMENTO
+========================================================= */
 
-  document.getElementById("suitability-box").innerHTML = `
-    <strong>Enquadramento ${profile.name}:</strong>
-    ${profile.target_rf_pct}% Renda Fixa e ${profile.target_rv_pct}% Renda Variável.
-  `;
-}
+function setLoadingState(isLoading) {
+  const button = getElement("btn-run");
 
-function readLocalHistory() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-  } catch {
-    return [];
+  if (button) {
+    button.disabled = isLoading;
+    button.classList.toggle("is-loading", isLoading);
+
+    const label = button.querySelector(".btn-label");
+
+    if (label) {
+      label.textContent = isLoading
+        ? "Otimizando carteira..."
+        : "Otimizar carteira";
+    }
   }
+
+  [
+    "kpi-return",
+    "kpi-vol",
+    "kpi-sharpe",
+    "kpi-dd",
+  ].forEach((id) => {
+    const element = getElement(id);
+
+    if (element) {
+      element.classList.toggle("is-loading", isLoading);
+    }
+  });
 }
 
-function saveLocalHistory(entry) {
-  const rows = readLocalHistory();
-  rows.unshift(entry);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(rows.slice(0, 20)));
-}
+/* =========================================================
+   HISTÓRICO
+========================================================= */
 
 function renderHistory(rows) {
-  const tbody = document.getElementById("history-body");
-  if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="meta-label">Nenhuma simulação salva.</td></tr>`;
+  const tbody = getElement("history-body");
+
+  if (!tbody) return;
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="8" class="meta-label">
+          Nenhuma simulação registrada.
+        </td>
+      </tr>
+    `;
+
     return;
   }
+
   tbody.innerHTML = rows
-    .map((r) => {
-      const pesos = Object.entries(r.allocations || {})
-        .map(([k, v]) => `${k}: ${(v * 100).toFixed(0)}%`)
+    .map((row) => {
+      const allocations = Object.entries(
+        row.allocations || {}
+      )
+        .map(([ticker, weight]) => {
+          return `${escapeHtml(ticker)}: ${formatPercentage(weight, 0)}`;
+        })
         .join(" | ");
+
       return `
         <tr>
-          <td>#${r.id}</td>
-          <td>${r.created_at}</td>
-          <td>${r.profile}</td>
-          <td>${r.source}</td>
-          <td>${(r.expected_return * 100).toFixed(2)}%</td>
-          <td>${(r.volatility * 100).toFixed(2)}%</td>
-          <td>${Number(r.sharpe).toFixed(2)}</td>
-          <td>${pesos}</td>
+          <td>#${escapeHtml(row.id)}</td>
+          <td>${formatDate(row.created_at)}</td>
+          <td>${escapeHtml(row.profile)}</td>
+          <td>${escapeHtml(row.source)}</td>
+          <td>${formatPercentage(row.expected_return)}</td>
+          <td>${formatPercentage(row.volatility)}</td>
+          <td>${formatNumber(row.sharpe)}</td>
+          <td>${allocations || "—"}</td>
         </tr>
       `;
     })
@@ -316,176 +323,1268 @@ function renderHistory(rows) {
 }
 
 async function refreshHistory() {
-  if (isApiAvailable) {
-    try {
-      const res = await fetch("/api/history");
-      if (res.ok) {
-        const rows = await res.json();
-        renderHistory(rows);
-        document.getElementById("storage-label").textContent = "SQLite (FastAPI)";
-        return;
+  const storageLabel = getElement("storage-label");
+
+  if (!isApiAvailable) {
+    renderHistory([]);
+
+    if (storageLabel) {
+      storageLabel.textContent = "Aguardando conexão com a API";
+    }
+
+    return;
+  }
+
+  try {
+    const rows = await fetchJson("/api/history");
+
+    renderHistory(rows);
+
+    if (storageLabel) {
+      storageLabel.textContent = "SQLite · FastAPI";
+    }
+  } catch (error) {
+    if (storageLabel) {
+      storageLabel.textContent = "Falha ao consultar histórico";
+    }
+
+    renderHistory([]);
+
+    console.error("Erro ao carregar histórico:", error);
+  }
+}
+
+/* =========================================================
+   INDICADORES FINANCEIROS
+========================================================= */
+
+function renderMetrics(metrics) {
+  if (!metrics) {
+    throw new Error("O servidor não retornou as métricas da carteira.");
+  }
+
+  setText(
+    "kpi-return",
+    formatPercentage(metrics.expected_return)
+  );
+
+  setText(
+    "kpi-vol",
+    formatPercentage(metrics.volatility)
+  );
+
+  setText(
+    "kpi-sharpe",
+    formatNumber(metrics.sharpe)
+  );
+
+  setText(
+    "kpi-dd",
+    formatPercentage(metrics.benchmark_drawdown)
+  );
+
+  [
+    "kpi-return",
+    "kpi-vol",
+    "kpi-sharpe",
+    "kpi-dd",
+  ].forEach((id) => {
+    const element = getElement(id);
+
+    if (element) {
+      element.classList.remove("skeleton-text");
+    }
+  });
+}
+
+function clearMetrics() {
+  setText("kpi-return", "—");
+  setText("kpi-vol", "—");
+  setText("kpi-sharpe", "—");
+  setText("kpi-dd", "—");
+
+  [
+    "kpi-return",
+    "kpi-vol",
+    "kpi-sharpe",
+    "kpi-dd",
+  ].forEach((id) => {
+    const element = getElement(id);
+
+    if (element) {
+      element.classList.remove("is-loading");
+    }
+  });
+}
+
+/* =========================================================
+   ALOCAÇÃO DE ATIVOS
+========================================================= */
+
+function renderWeights(weights, profile, exposure) {
+  const container = getElement("weights-bars");
+  const suitabilityBox = getElement("suitability-box");
+
+  if (!container || !suitabilityBox) return;
+
+  if (!weights || typeof weights !== "object") {
+    throw new Error("O servidor não retornou as alocações.");
+  }
+
+  const entries = Object.entries(weights);
+
+  if (entries.length === 0) {
+    throw new Error("A carteira retornou sem ativos.");
+  }
+
+  container.innerHTML = entries
+    .map(([ticker, weight]) => {
+      const numericWeight = Number(weight);
+
+      if (!Number.isFinite(numericWeight)) {
+        return "";
       }
-    } catch {
-      isApiAvailable = false;
+
+      const percentage = Math.min(
+        100,
+        Math.max(0, numericWeight * 100)
+      );
+
+      return `
+        <div class="bar-row">
+          <div class="bar-header">
+            <span>${escapeHtml(ticker)}</span>
+            <strong>${percentage.toFixed(1)}%</strong>
+          </div>
+
+          <div class="bar-track">
+            <div
+              class="bar-fill"
+              style="width: ${percentage.toFixed(2)}%"
+            ></div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  renderSuitability(profile, exposure);
+  renderExposure(exposure);
+}
+
+function exposureRows(rows, emptyLabel) {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return `<p class="exposure-empty">${escapeHtml(emptyLabel)}</p>`;
+  }
+
+  return rows.map((row) => {
+    const weight = Math.max(0, Math.min(1, Number(row.weight) || 0));
+    return `
+      <div class="exposure-row">
+        <div class="exposure-row-label"><span>${escapeHtml(row.name)}</span><strong>${(weight * 100).toFixed(1)}%</strong></div>
+        <div class="exposure-track" aria-hidden="true"><span style="width:${(weight * 100).toFixed(2)}%"></span></div>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderExposure(exposure) {
+  const box = getElement("exposure-box");
+  if (!box) return;
+
+  if (!exposure || typeof exposure !== "object") {
+    box.innerHTML = '<p class="exposure-empty">A classificação por mercado não foi retornada pelo servidor. Reinicie a API e execute a otimização novamente.</p>';
+    return;
+  }
+
+  box.innerHTML = `
+    <div class="exposure-columns">
+      <section><h3>Mercado de listagem</h3>${exposureRows(exposure.regions, "Sem dados de mercado")}</section>
+      <section><h3>Classe de ativo</h3>${exposureRows(exposure.asset_classes, "Sem classes classificadas")}</section>
+      <section><h3>Setores</h3>${exposureRows(exposure.sectors, "Sem setores classificados")}</section>
+    </div>
+  `;
+}
+
+function renderSuitability(profile, exposure) {
+  const box = getElement("suitability-box");
+  if (!box) return;
+
+  const name = profile?.name || currentProfile;
+  const target = profile || PROFILES[name] || PROFILES.Moderado;
+  const actualByClass = new Map((exposure?.asset_classes || []).map((row) => [row.name, Number(row.weight) || 0]));
+  const actualRf = actualByClass.get("Renda Fixa") || 0;
+  const actualRv = actualByClass.get("Renda Variável") || 0;
+  const unclassified = actualByClass.get("Não classificado") || 0;
+  const targetRf = Number(target.target_rf_pct) / 100;
+  const targetRv = Number(target.target_rv_pct) / 100;
+  const difference = Math.max(Math.abs(actualRf - targetRf), Math.abs(actualRv - targetRv));
+  const aligned = difference <= 0.10 && unclassified < 0.05;
+  const status = unclassified >= 0.05 ? "Revisar ativos sem classificação" : aligned ? "Dentro da faixa de referência" : "Fora da faixa de referência";
+  const bar = (label, actual, goal) => `
+    <div class="suitability-row">
+      <div class="suitability-row-label"><span>${label}</span><strong>${(actual * 100).toFixed(1)}% <small>alvo ${(goal * 100).toFixed(0)}%</small></strong></div>
+      <div class="suitability-track"><span style="width:${(Math.min(1, actual) * 100).toFixed(2)}%"></span><i style="left:${(Math.min(1, goal) * 100).toFixed(2)}%" aria-hidden="true"></i></div>
+    </div>`;
+
+  box.innerHTML = `
+    <div class="suitability-result ${aligned ? "is-aligned" : "is-review"}">
+      <div class="suitability-result-head"><strong>${escapeHtml(name)}</strong><span>${status}</span></div>
+      <p>Comparação da carteira calculada com a alocação de referência do perfil.</p>
+      ${bar("Renda fixa", actualRf, targetRf)}
+      ${bar("Renda variável", actualRv, targetRv)}
+      <small class="suitability-footnote">Referência educativa do protótipo. A classificação depende dos ativos reconhecidos no catálogo e não substitui análise de suitability regulamentar.</small>
+    </div>
+  `;
+}
+
+/* =========================================================
+   FRONTEIRA EFICIENTE
+   Identidade visual institucional — tema claro.
+========================================================= */
+
+function sharpeOfPoint(point, riskFreeRate) {
+  const supplied = Number(point.sharpe);
+  if (Number.isFinite(supplied)) return supplied;
+  return (Number(point.return) - riskFreeRate) / Math.max(Number(point.volatility), 0.001);
+}
+
+function groupByRelativeSharpe(points, riskFreeRate) {
+  const ranked = points
+    .map((point, index) => ({ index, score: sharpeOfPoint(point, riskFreeRate) }))
+    .sort((left, right) => left.score - right.score);
+  const colors = ["#d87570", "#d8b25f", "#4dc99b"];
+  const groups = [[], [], []];
+  if (!ranked.length) return groups;
+  const scoreRange = ranked[ranked.length - 1].score - ranked[0].score;
+  ranked.forEach((item, rank) => {
+    const groupIndex = scoreRange < 0.05
+      ? 1
+      : Math.min(2, Math.floor((rank / ranked.length) * 3));
+    groups[groupIndex].push({ ...points[item.index], __color: colors[groupIndex], __index: item.index });
+  });
+  return groups;
+}
+
+function sampledFrontier(points) {
+  const sorted = points
+    .filter((point) => Number.isFinite(Number(point.volatility)) && Number.isFinite(Number(point.return)))
+    .slice()
+    .sort((left, right) => Number(left.volatility) - Number(right.volatility));
+  if (sorted.length < 2) return sorted;
+
+  const minimumRisk = Number(sorted[0].volatility);
+  const maximumRisk = Number(sorted[sorted.length - 1].volatility);
+  const binCount = Math.min(28, Math.max(12, Math.round(Math.sqrt(sorted.length))));
+  const binWidth = Math.max((maximumRisk - minimumRisk) / binCount, 1e-9);
+  const buckets = Array.from({ length: binCount }, () => []);
+  for (const point of sorted) {
+    const index = Math.min(binCount - 1, Math.floor((Number(point.volatility) - minimumRisk) / binWidth));
+    buckets[index].push(point);
+  }
+
+  const envelope = [];
+  let bestReturn = Number.NEGATIVE_INFINITY;
+  for (const bucket of buckets) {
+    if (!bucket.length) continue;
+    const candidate = bucket.reduce((best, point) =>
+      Number(point.return) > Number(best.return) ? point : best
+    );
+    if (Number(candidate.return) > bestReturn + 1e-6) {
+      envelope.push(candidate);
+      bestReturn = Number(candidate.return);
     }
   }
-  renderHistory(readLocalHistory());
-  document.getElementById("storage-label").textContent = "localStorage (GitHub Pages)";
+  return envelope.length >= 2 ? envelope : sorted.slice(-Math.min(12, sorted.length));
 }
 
-function downloadFile(filename, content, mime) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+function normalizeOptimizationData(data) {
+  const simulations = Array.isArray(data.monte_carlo_points) ? data.monte_carlo_points : [];
+  const frontier = Array.isArray(data.frontier_points) ? data.frontier_points : [];
+  if (simulations.length || frontier.length <= 100) {
+    return { ...data, frontier_estimated: false };
+  }
+
+  // Older API versions sent the Monte Carlo cloud in frontier_points.
+  return {
+    ...data,
+    frontier_points: sampledFrontier(frontier),
+    monte_carlo_points: frontier,
+    frontier_estimated: true,
+  };
 }
 
-function setupHoldToConfirm() {
-  const btn = document.getElementById("btn-hold-clear");
-  const fill = document.getElementById("hold-fill");
-  const label = document.getElementById("hold-text");
-  const durationMs = 1200;
+function renderFrontier3D(points) {
+  const target = getElement("frontier-3d");
+  if (!target) return;
+  if (!window.Plotly) {
+    target.innerHTML = '<p class="chart-unavailable">A visualização 3D não carregou. A vista 2D continua disponível.</p>';
+    return;
+  }
 
-  let rafId = null;
-  let startTime = 0;
-  let completed = false;
+  const allMc = (chartState.simulationPoints || []).filter((point) =>
+    Number.isFinite(Number(point.volatility)) &&
+    Number.isFinite(Number(point.return)) &&
+    Number.isFinite(Number(point.sharpe))
+  );
+  const mcStride = Math.max(1, Math.ceil(allMc.length / 180));
+  const mc = allMc.filter((_, index) => index % mcStride === 0);
+  const frontier = points
+    .filter((point) => Number.isFinite(Number(point.volatility)) && Number.isFinite(Number(point.return)))
+    .slice()
+    .sort((left, right) => Number(left.volatility) - Number(right.volatility));
+  const frontierReturn = frontier.map((point) => Number(point.return));
+  const frontierVolatility = frontier.map((point) => Number(point.volatility));
+  const frontierSharpe = frontier.map((point) => sharpeOfPoint(point, chartState.rfRate));
+  const rangePoints = [...mc, ...frontier];
+  const percentFormatter = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 0 });
+  const decimalFormatter = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+  const formatRange = (values, formatter) => {
+    if (!values.length) return "—";
+    return `${formatter.format(Math.min(...values))}–${formatter.format(Math.max(...values))}`;
+  };
+  const riskRange = getElement("axis-risk-range");
+  const returnRange = getElement("axis-return-range");
+  const sharpeRange = getElement("axis-sharpe-range");
+  if (riskRange) riskRange.textContent = formatRange(rangePoints.map((point) => Number(point.volatility)), percentFormatter);
+  if (returnRange) returnRange.textContent = formatRange(rangePoints.map((point) => Number(point.return)), percentFormatter);
+  if (sharpeRange) sharpeRange.textContent = formatRange(rangePoints.map((point) => sharpeOfPoint(point, chartState.rfRate)), decimalFormatter);
+  const groups = groupByRelativeSharpe(mc, chartState.rfRate);
+  const groupNames = ["Sharpe menor", "Sharpe intermedi\u00e1rio", "Sharpe maior"];
+  const groupColors = ["#d87570", "#d8b25f", "#4dc99b"];
+  const scenarioTraces = groups.map((group, index) => ({
+    type: "scatter3d",
+    mode: "markers",
+    name: groupNames[index],
+    x: group.map((point) => Number(point.volatility)),
+    y: group.map((point) => Number(point.return)),
+    z: group.map((point) => sharpeOfPoint(point, chartState.rfRate)),
+    marker: { size: 3.5, color: groupColors[index], opacity: 0.74 },
+    hoverinfo: "skip",
+  })).filter((trace) => trace.x.length);
+  const frontierTrace = {
+    type: "scatter3d", mode: "lines", name: chartState.frontierEstimated ? "Contorno estimado" : "Fronteira eficiente",
+    x: frontierVolatility, y: frontierReturn, z: frontierSharpe,
+    line: { color: "#43d8aa", width: 7 },
+    hoverinfo: "skip",
+  };
+  const traces = [...scenarioTraces, frontierTrace];
+  const optimal = chartState.optPoint;
+  if (optimal) {
+    const ret = Number(optimal.expected_return ?? optimal.return);
+    const vol = Number(optimal.volatility);
+    const sharpe = Number(optimal.sharpe ?? ((ret - chartState.rfRate) / Math.max(vol, 0.001)));
+    if (Number.isFinite(ret) && Number.isFinite(vol) && Number.isFinite(sharpe)) {
+      traces.push({ type: "scatter3d", mode: "markers", name: "Carteira otimizada", x: [vol], y: [ret], z: [sharpe], marker: { size: 8, color: "#f1c76a", line: { color: "#fff3cc", width: 2 }, symbol: "diamond" }, hoverinfo: "skip" });
+    }
+  }
+  const axis = () => ({ title: { text: "" }, showticklabels: false, showgrid: true, gridcolor: "#273638", zerolinecolor: "#40534e", backgroundcolor: "#101719", showbackground: true, showspikes: false });
+  const layout = {
+    autosize: true,
+    margin: { l: 4, r: 4, t: 2, b: 2 },
+    paper_bgcolor: "#0e1517",
+    showlegend: false,
+    uirevision: "wealthlens-frontier-3d-v2",
+    font: { family: "DM Sans, sans-serif", color: "#a8b8b2", size: 10 },
+    scene: {
+      bgcolor: "#0e1517",
+      aspectmode: "manual",
+      aspectratio: { x: 2.2, y: 1.6, z: 1.25 },
+      xaxis: axis(),
+      yaxis: axis(),
+      zaxis: axis(),
+      camera: { eye: { x: 1.65, y: -1.9, z: 1.45 } },
+    },
+  };
+  window.Plotly.react(target, traces, layout, {
+    responsive: true,
+    displaylogo: false,
+    displayModeBar: true,
+    scrollZoom: true,
+    doubleClick: false,
+    modeBarButtonsToRemove: ["lasso3d", "select3d", "hoverClosest3d"],
+  });
+}
 
-  const stopHold = () => {
-    if (rafId) cancelAnimationFrame(rafId);
-    rafId = null;
-    btn.classList.remove("is-holding");
-    fill.style.width = "0%";
-    label.textContent = "Segure 1.2s para limpar histórico";
+function renderFrontierCanvas() {
+  const canvas = getElement("frontier-canvas");
+
+  if (!canvas) return;
+
+  const target3d = getElement("frontier-3d");
+  if (chartState.viewMode === "3d") {
+    canvas.hidden = true;
+    if (target3d) target3d.hidden = false;
+    const axisKey = getElement("frontier-axis-key");
+    if (axisKey) axisKey.hidden = false;
+    document.querySelectorAll(".chart-axis-label, .chart-x-label").forEach((label) => { label.hidden = true; });
+    const resetButton = getElement("chart-reset");
+    if (resetButton) resetButton.hidden = false;
+    const readout = getElement("chart-readout");
+    const frontierNote = chartState.frontierEstimated
+      ? " A linha mostra um contorno aproximado da simul\u00e7\u00e3o; reinicie a API para calcular a fronteira de Markowitz."
+      : " A linha verde mostra a fronteira eficiente.";
+    if (readout) readout.textContent = `Arraste para girar; use o scroll ou a pin\u00e7a para aproximar. As cores mostram Sharpe menor, intermedi\u00e1rio e maior. Losango dourado = carteira otimizada.${frontierNote}`;
+    if (chartState.points.length) renderFrontier3D(chartState.points);
+    else if (target3d) target3d.innerHTML = '<p class="chart-unavailable">Execute uma otimizacao para explorar os cenarios de carteira.</p>';
+    return;
+  }
+  canvas.hidden = false;
+  if (target3d) target3d.hidden = true;
+  const axisKey = getElement("frontier-axis-key");
+  if (axisKey) axisKey.hidden = true;
+  document.querySelectorAll(".chart-axis-label, .chart-x-label").forEach((label) => { label.hidden = false; });
+  const resetButton = getElement("chart-reset");
+  if (resetButton) resetButton.hidden = true;
+  const readout = getElement("chart-readout");
+  if (readout) readout.textContent = chartState.frontierEstimated
+    ? "Passe o cursor sobre um ponto para ver os indicadores. A linha mostra um contorno aproximado da simul\u00e7\u00e3o."
+    : "Passe o cursor sobre um ponto para ver os indicadores. A linha verde marca a fronteira eficiente.";
+
+  const context = canvas.getContext("2d");
+
+  if (!context) return;
+
+  const rectangle = canvas.getBoundingClientRect();
+  if (!rectangle.width || !rectangle.height) return;
+
+  const pixelRatio = window.devicePixelRatio || 1;
+  const pixelWidth = Math.round(rectangle.width * pixelRatio);
+  const pixelHeight = Math.round(rectangle.height * pixelRatio);
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+  const width = rectangle.width;
+  const height = rectangle.height;
+  const padding = 52;
+
+  context.clearRect(0, 0, width, height);
+
+  /* Fundo */
+
+  context.fillStyle = "#0e1517";
+  context.fillRect(0, 0, width, height);
+
+  const {
+    points,
+    simulationPoints,
+    optPoint,
+    rfRate,
+    hoverIdx,
+    pinnedIdx,
+  } = chartState;
+
+  const tooltip = getElement("chart-tooltip");
+
+  const sourcePoints = Array.isArray(simulationPoints) && simulationPoints.length
+    ? simulationPoints
+    : points;
+  if ((!Array.isArray(sourcePoints) || sourcePoints.length === 0) && (!Array.isArray(points) || points.length === 0)) {
+    context.fillStyle = "#91a29f";
+    context.font = "13px DM Sans, sans-serif";
+    context.textAlign = "center";
+
+    context.fillText(
+      "Aguardando dados da otimização",
+      width / 2,
+      height / 2
+    );
+
+    if (tooltip) {
+      tooltip.hidden = true;
+    }
+
+    if (readout) {
+      readout.textContent =
+        "Execute uma otimização para visualizar a fronteira eficiente.";
+    }
+
+    return;
+  }
+
+  const allValidPoints = (Array.isArray(sourcePoints) ? sourcePoints : []).filter((point) => {
+    return (
+      Number.isFinite(Number(point.volatility)) &&
+      Number.isFinite(Number(point.return))
+    );
+  });
+  const pointStride = Math.max(1, Math.ceil(allValidPoints.length / 420));
+  const validPoints = allValidPoints.filter((_, index) => index % pointStride === 0);
+  const validFrontierPoints = (Array.isArray(points) ? points : []).filter((point) =>
+    Number.isFinite(Number(point.volatility)) && Number.isFinite(Number(point.return))
+  );
+
+  if (validPoints.length === 0 && validFrontierPoints.length === 0) {
+    context.fillStyle = "#91a29f";
+    context.font = "13px DM Sans, sans-serif";
+    context.textAlign = "center";
+
+    context.fillText(
+      "Não há pontos válidos para exibição",
+      width / 2,
+      height / 2
+    );
+
+    return;
+  }
+
+  const scalePoints = [...validPoints, ...validFrontierPoints];
+  const volatilities = scalePoints.map((point) =>
+    Number(point.volatility)
+  );
+
+  const returns = scalePoints.map((point) =>
+    Number(point.return)
+  );
+
+  const minX = Math.min(...volatilities) * 0.92;
+  const maxX = Math.max(...volatilities) * 1.08;
+
+  const minY = Math.min(...returns) * 0.92;
+  const maxY = Math.max(...returns) * 1.08;
+
+  const rangeX = maxX - minX || 1;
+  const rangeY = maxY - minY || 1;
+
+  const toX = (value) =>
+    padding +
+    ((value - minX) / rangeX) *
+      (width - padding * 2);
+
+  const toY = (value) =>
+    height -
+    padding -
+    ((value - minY) / rangeY) *
+      (height - padding * 2);
+
+  chartState.bounds = {
+    minX,
+    maxX,
+    minY,
+    maxY,
+    toX,
+    toY,
   };
 
-  const step = (now) => {
-    const elapsed = now - startTime;
-    const pct = Math.min(100, (elapsed / durationMs) * 100);
-    fill.style.width = `${pct}%`;
+  /* Grade */
 
-    if (pct >= 100 && !completed) {
-      completed = true;
-      localStorage.removeItem(STORAGE_KEY);
-      if (isApiAvailable) {
-        fetch("/api/history", { method: "DELETE" }).catch(() => {});
+  context.strokeStyle = "#253235";
+  context.lineWidth = 1;
+
+  for (let index = 0; index <= 4; index += 1) {
+    const y =
+      padding +
+      (index / 4) * (height - padding * 2);
+
+    context.beginPath();
+    context.moveTo(padding, y);
+    context.lineTo(width - padding, y);
+    context.stroke();
+  }
+
+  /* Eixos */
+
+  context.strokeStyle = "#536663";
+  context.lineWidth = 1.2;
+
+  context.beginPath();
+  context.moveTo(padding, padding);
+  context.lineTo(padding, height - padding);
+  context.lineTo(width - padding, height - padding);
+  context.stroke();
+
+  /* Rótulos */
+
+  context.fillStyle = "#667085";
+  context.font = "11px DM Sans, sans-serif";
+  context.textAlign = "left";
+
+  context.fillText(
+    `${(maxY * 100).toFixed(0)}%`,
+    7,
+    padding + 4
+  );
+
+  context.fillText(
+    `${(minY * 100).toFixed(0)}%`,
+    7,
+    height - padding
+  );
+
+  context.fillText(
+    `Volatilidade ${(minX * 100).toFixed(0)}%`,
+    padding,
+    height - 14
+  );
+
+  context.textAlign = "right";
+
+  context.fillText(
+    `Volatilidade ${(maxX * 100).toFixed(0)}%`,
+    width - padding,
+    height - 14
+  );
+
+  /* Pontos simulados pelo backend */
+
+  chartState.coords = validPoints.map((point) => ({
+    x: toX(Number(point.volatility)),
+    y: toY(Number(point.return)),
+  }));
+
+  const sharpeGroups = groupByRelativeSharpe(validPoints, rfRate);
+  const pointColors = new Map(sharpeGroups.flatMap((group) => group.map((item) => [item.__index, item.__color])));
+
+  chartState.coords.forEach((coordinate, index) => {
+    const selected =
+      index === hoverIdx ||
+      index === pinnedIdx;
+
+    context.beginPath();
+
+    context.arc(
+      coordinate.x,
+      coordinate.y,
+      selected ? 5 : 2.1,
+      0,
+      Math.PI * 2
+    );
+
+    context.fillStyle = selected ? "#f1c76a" : pointColors.get(index) || "#d8b25f";
+
+    context.fill();
+  });
+
+  if (validFrontierPoints.length > 1) {
+    const frontierCoordinates = validFrontierPoints.map((point) => ({
+      x: toX(Number(point.volatility)),
+      y: toY(Number(point.return)),
+    }));
+    context.beginPath();
+    context.moveTo(frontierCoordinates[0].x, frontierCoordinates[0].y);
+    frontierCoordinates.slice(1).forEach((coordinate) => context.lineTo(coordinate.x, coordinate.y));
+    context.strokeStyle = "#43d8aa";
+    context.lineWidth = 3;
+    context.lineJoin = "round";
+    context.stroke();
+  }
+
+  /* Carteira otimizada */
+
+  if (optPoint) {
+    const optimalVolatility = Number(
+      optPoint.volatility
+    );
+
+    const optimalReturn = Number(
+      optPoint.expected_return ?? optPoint.return
+    );
+
+    if (
+      Number.isFinite(optimalVolatility) &&
+      Number.isFinite(optimalReturn)
+    ) {
+      const optimalX = toX(optimalVolatility);
+      const optimalY = toY(optimalReturn);
+
+      context.beginPath();
+      context.arc(
+        optimalX,
+        optimalY,
+        10,
+        0,
+        Math.PI * 2
+      );
+
+      context.strokeStyle = "#fff3cc";
+      context.lineWidth = 2;
+      context.stroke();
+
+      context.beginPath();
+      context.arc(
+        optimalX,
+        optimalY,
+        5,
+        0,
+        Math.PI * 2
+      );
+
+      context.fillStyle = "#f1c76a";
+      context.fill();
+    }
+  }
+
+  /* Informações do ponto selecionado */
+
+  const activeIndex =
+    hoverIdx >= 0 ? hoverIdx : pinnedIdx;
+
+  if (
+    activeIndex >= 0 &&
+    validPoints[activeIndex]
+  ) {
+    const point = validPoints[activeIndex];
+
+    const pointReturn = Number(point.return);
+    const pointVolatility = Number(point.volatility);
+
+    const sharpe =
+      (pointReturn - rfRate) /
+      Math.max(pointVolatility, 0.001);
+
+    if (tooltip) {
+      tooltip.hidden = false;
+
+      tooltip.textContent =
+        `Retorno: ${(pointReturn * 100).toFixed(2)}% | ` +
+        `Volatilidade: ${(pointVolatility * 100).toFixed(2)}% | ` +
+        `Sharpe: ${sharpe.toFixed(2)}`;
+    }
+
+    if (readout) {
+      readout.textContent =
+        `${pinnedIdx >= 0 ? "Ponto fixado" : "Inspeção"}: ` +
+        `Retorno ${(pointReturn * 100).toFixed(2)}%, ` +
+        `Volatilidade ${(pointVolatility * 100).toFixed(2)}%, ` +
+        `Sharpe ${sharpe.toFixed(2)}.`;
+    }
+  } else {
+    if (tooltip) {
+      tooltip.hidden = true;
+    }
+
+    if (readout) {
+      readout.textContent =
+        "Passe o mouse ou toque em um ponto para inspecionar; clique para fixar.";
+    }
+  }
+}
+
+function setupChartInteractivity() {
+  const canvas = getElement("frontier-canvas");
+
+  if (!canvas) return;
+
+  function findNearestPoint(clientX, clientY) {
+    const coordinates = chartState.coords || [];
+
+    if (coordinates.length === 0) {
+      return -1;
+    }
+
+    const rectangle = canvas.getBoundingClientRect();
+
+    if (!rectangle.width || !rectangle.height) {
+      return -1;
+    }
+
+    const x = clientX - rectangle.left;
+    const y = clientY - rectangle.top;
+
+    let nearestIndex = -1;
+    let nearestDistance = 25;
+
+    coordinates.forEach((coordinate, index) => {
+      const distance = Math.hypot(
+        coordinate.x - x,
+        coordinate.y - y
+      );
+
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestIndex = index;
       }
-      refreshHistory().then(() => {
-        showToast("Histórico limpo.");
-      });
-      setTimeout(stopHold, 180);
+    });
+
+    return nearestIndex;
+  }
+
+  canvas.addEventListener("pointermove", (event) => {
+    if (dragging && lastPointer) {
+      const dx = event.clientX - lastPointer.x;
+      const dy = event.clientY - lastPointer.y;
+      if (Math.abs(dx) + Math.abs(dy) > 1) movedDuringDrag = true;
+      chartState.rotationY += dx * 0.009;
+      chartState.rotationX = Math.max(-1.1, Math.min(1.1, chartState.rotationX + dy * 0.009));
+      lastPointer = { x: event.clientX, y: event.clientY };
+      renderFrontierCanvas();
       return;
     }
-    rafId = requestAnimationFrame(step);
-  };
 
-  btn.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    completed = false;
-    startTime = performance.now();
-    btn.classList.add("is-holding");
-    label.textContent = "Mantendo...";
-    rafId = requestAnimationFrame(step);
+    chartState.hoverIdx = findNearestPoint(
+      event.clientX,
+      event.clientY
+    );
+
+    renderFrontierCanvas();
   });
 
-  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => {
-    btn.addEventListener(ev, stopHold);
+  function stopDragging() {
+    dragging = false;
+    lastPointer = null;
+    canvas.classList.remove("is-rotating");
+  }
+
+  canvas.addEventListener("pointerup", stopDragging);
+  canvas.addEventListener("pointercancel", stopDragging);
+  canvas.addEventListener("pointerleave", () => {
+    chartState.hoverIdx = -1;
+    renderFrontierCanvas();
+  });
+
+  window.addEventListener("resize", () => renderFrontierCanvas());
+
+  document.querySelectorAll("[data-chart-view]").forEach((button) => {
+    button.addEventListener("click", () => {
+      chartState.viewMode = button.dataset.chartView;
+      chartState.hoverIdx = -1;
+      document.querySelectorAll("[data-chart-view]").forEach((item) => {
+        const active = item === button;
+        item.classList.toggle("is-active", active);
+        item.setAttribute("aria-pressed", String(active));
+      });
+      renderFrontierCanvas();
+    });
+  });
+
+  getElement("chart-reset")?.addEventListener("click", () => {
+    const graph = getElement("frontier-3d");
+    if (!graph || !window.Plotly) return;
+    window.Plotly.relayout(graph, {
+      "scene.camera.eye": { x: 1.65, y: -1.9, z: 1.45 },
+      "scene.camera.center": { x: 0, y: 0, z: 0 },
+      "scene.camera.up": { x: 0, y: 0, z: 1 },
+    });
+  });
+
+  canvas.addEventListener("click", (event) => {
+    const index = findNearestPoint(
+      event.clientX,
+      event.clientY
+    );
+
+    if (index < 0) return;
+
+    chartState.pinnedIdx =
+      chartState.pinnedIdx === index
+        ? -1
+        : index;
+
+    renderFrontierCanvas();
   });
 }
 
-document.querySelectorAll(".pill-btn").forEach((pill) => {
-  pill.addEventListener("click", () => {
-    currentProfile = pill.dataset.profile;
-    syncPillGlider();
+function resetChart() {
+  const viewMode = chartState.viewMode || "3d";
+  const rotationX = chartState.rotationX ?? -0.34;
+  const rotationY = chartState.rotationY ?? -0.52;
+  chartState = {
+    points: [], simulationPoints: [], frontierEstimated: false, optPoint: null, rfRate: 0.105, bounds: null,
+    hoverIdx: -1, pinnedIdx: -1, coords: [], viewMode, rotationX, rotationY,
+  };
+  document.querySelectorAll("[data-chart-view]").forEach((button) => {
+    const active = button.dataset.chartView === viewMode;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
   });
-});
+  renderFrontierCanvas();
+}
+/* =========================================================
+   EXPORTAÇÃO DE ARQUIVOS
+========================================================= */
 
-document.getElementById("btn-export-json").addEventListener("click", () => {
-  if (!lastExportPayload) return;
-  downloadFile("wealthlens-simulacao.json", JSON.stringify(lastExportPayload, null, 2), "application/json");
-  showToast("JSON exportado.");
-});
+function downloadFile(filename, content, mimeType) {
+  const blob = new Blob(
+    [content],
+    { type: mimeType }
+  );
 
-document.getElementById("btn-export-csv").addEventListener("click", () => {
-  if (!lastExportPayload) return;
-  const lines = ["ticker,weight"];
-  Object.entries(lastExportPayload.weights).forEach(([k, v]) => lines.push(`${k},${v}`));
-  downloadFile("wealthlens-alocacao.csv", lines.join("\n"), "text/csv;charset=utf-8;");
-  showToast("CSV exportado.");
-});
+  const url = URL.createObjectURL(blob);
 
-document.getElementById("optimize-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
+  const anchor = document.createElement("a");
+
+  anchor.href = url;
+  anchor.download = filename;
+
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
+}
+
+function exportJson() {
+  if (!lastExportPayload) {
+    showToast("Execute uma otimização antes de exportar.");
+    return;
+  }
+
+  downloadFile(
+    "wealthlens-simulacao.json",
+    JSON.stringify(lastExportPayload, null, 2),
+    "application/json;charset=utf-8"
+  );
+
+  showToast("Arquivo JSON exportado.");
+}
+
+function exportCsv() {
+  if (!lastExportPayload) {
+    showToast("Execute uma otimização antes de exportar.");
+    return;
+  }
+
+  const weights = lastExportPayload.weights || {};
+
+  const lines = [
+    ["Ativo", "Peso"],
+    ...Object.entries(weights),
+  ];
+
+  const csv = lines
+    .map((line) => {
+      return line
+        .map((value) => {
+          const text = String(value ?? "");
+
+          return `"${text.replace(/"/g, '""')}"`;
+        })
+        .join(",");
+    })
+    .join("\r\n");
+
+  downloadFile(
+    "wealthlens-alocacao.csv",
+    "\uFEFF" + csv,
+    "text/csv;charset=utf-8"
+  );
+
+  showToast("Arquivo CSV exportado.");
+}
+
+/* =========================================================
+   LIMPEZA DO HISTÓRICO
+========================================================= */
+
+function setupHoldToConfirm() {
+  const button = getElement("btn-hold-clear");
+  const fill = getElement("hold-fill");
+  const label = getElement("hold-text");
+
+  if (!button || !fill || !label) return;
+
+  const duration = 1200;
+
+  let animationFrame = null;
+  let startTime = 0;
+
+  function stopHold() {
+    if (animationFrame !== null) {
+      cancelAnimationFrame(animationFrame);
+    }
+
+    animationFrame = null;
+
+    button.classList.remove("is-holding");
+    fill.style.width = "0%";
+
+    label.textContent =
+      "Segure por 1,2 s para limpar o histórico";
+  }
+
+  function step(currentTime) {
+    const elapsed = currentTime - startTime;
+
+    const percentage = Math.min(
+      100,
+      (elapsed / duration) * 100
+    );
+
+    fill.style.width = `${percentage}%`;
+
+    if (percentage >= 100) {
+      stopHold();
+
+      showToast(
+        "A exclusão do histórico SQLite será habilitada após a implementação dessa função no backend."
+      );
+
+      return;
+    }
+
+    animationFrame = requestAnimationFrame(step);
+  }
+
+  button.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+
+    if (animationFrame !== null) {
+      cancelAnimationFrame(animationFrame);
+    }
+
+    startTime = performance.now();
+
+    button.classList.add("is-holding");
+
+    label.textContent = "Confirmando...";
+
+    animationFrame = requestAnimationFrame(step);
+  });
+
+  [
+    "pointerup",
+    "pointerleave",
+    "pointercancel",
+    "lostpointercapture",
+  ].forEach((eventName) => {
+    button.addEventListener(eventName, stopHold);
+  });
+}
+
+/* =========================================================
+   OTIMIZAÇÃO DA CARTEIRA
+========================================================= */
+
+function validateForm() {
+  const tickerInput = getElement("tickers");
+  const riskInput = getElement("rf");
+
+  if (!tickerInput || !riskInput) {
+    throw new Error("Não foi possível localizar os parâmetros da carteira.");
+  }
+
+  const tickers = [
+    ...new Set(
+      tickerInput.value
+        .split(",")
+        .map((ticker) => ticker.trim().toUpperCase())
+        .filter(Boolean)
+    ),
+  ];
+
+  const riskFreeRate = Number(riskInput.value) / 100;
+
+  if (tickers.length < 2) {
+    throw new Error("Informe pelo menos dois ativos diferentes.");
+  }
+
+  if (
+    !Number.isFinite(riskFreeRate) ||
+    riskFreeRate < 0 ||
+    riskFreeRate > 1
+  ) {
+    throw new Error("Informe uma taxa livre de risco válida.");
+  }
+
+  return {
+    tickers,
+    riskFreeRate,
+    profileName: currentProfile,
+  };
+}
+
+function validateOptimizationResponse(data) {
+  if (!data || typeof data !== "object") {
+    throw new Error("O servidor não retornou dados válidos.");
+  }
+
+  if (!data.metrics) {
+    throw new Error("As métricas não foram retornadas pelo servidor.");
+  }
+
+  if (!data.weights || Object.keys(data.weights).length === 0) {
+    throw new Error("A otimização não retornou alocações.");
+  }
+
+  if (
+    !Array.isArray(data.frontier_points) ||
+    data.frontier_points.length === 0
+  ) {
+    throw new Error("A fronteira eficiente não foi retornada.");
+  }
+
+  return true;
+}
+
+async function runOptimization(event) {
+  event.preventDefault();
+
+  if (!isApiAvailable) {
+    showToast(
+      "A API não está disponível. Inicie o servidor FastAPI."
+    );
+
+    return;
+  }
+
+  let parameters;
+
+  try {
+    parameters = validateForm();
+  } catch (error) {
+    showToast(error.message);
+    return;
+  }
+
   setLoadingState(true);
 
-  const tickers = document
-    .getElementById("tickers")
-    .value.split(",")
-    .map((t) => t.trim().toUpperCase())
-    .filter(Boolean);
-  const rf = parseFloat(document.getElementById("rf").value) / 100.0;
-
-  let data = null;
   try {
-    const res = await fetch("/api/optimize", {
+    const response = await fetchJson("/api/optimize", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tickers, risk_free_rate: rf, profile_name: currentProfile }),
+
+      headers: {
+        "Content-Type": "application/json",
+      },
+
+      body: JSON.stringify({
+        tickers: parameters.tickers,
+        risk_free_rate: parameters.riskFreeRate,
+        profile_name: parameters.profileName,
+      }),
     });
-    if (res.ok) {
-      data = await res.json();
-      isApiAvailable = true;
-      document.getElementById("mode-badge").textContent = "FastAPI + SQLite";
-      document.getElementById("source-tag").textContent = `Fonte: ${data.source}`;
-    }
-  } catch {
-    isApiAvailable = false;
+
+    const data = normalizeOptimizationData(response);
+
+    validateOptimizationResponse(data);
+
+    lastExportPayload = data;
+
+    setText("mode-badge", "FastAPI + SQLite");
+    setText("frontier-label", data.frontier_estimated ? "Contorno estimado" : "Fronteira eficiente");
+
+    setText(
+      "source-tag",
+      `Fonte: ${data.source || "Não informada"}`
+    );
+
+    renderMetrics(data.metrics);
+
+    renderWeights(
+      data.weights,
+      data.profile || PROFILES[currentProfile],
+      data.exposure
+    );
+
+    chartState = {
+      points: data.frontier_points,
+      simulationPoints: data.monte_carlo_points || [],
+      frontierEstimated: Boolean(data.frontier_estimated),
+      optPoint: data.metrics,
+      rfRate: parameters.riskFreeRate,
+      bounds: null,
+      hoverIdx: -1,
+      pinnedIdx: -1,
+      coords: [],
+      viewMode: chartState.viewMode || "3d",
+      rotationX: chartState.rotationX ?? -0.34,
+      rotationY: chartState.rotationY ?? -0.52,
+    };
+
+    renderFrontierCanvas();
+
+    await refreshHistory();
+
+    showToast("Otimização concluída e registrada.");
+  } catch (error) {
+    console.error("Erro na otimização:", error);
+
+    showToast(error.message || "Falha ao otimizar a carteira.");
+  } finally {
+    setLoadingState(false);
   }
+}
 
-  if (!data) {
-    data = optimizeClientSide(tickers.length >= 2 ? tickers : ["PETR4.SA", "VALE3.SA"], rf, currentProfile);
-    document.getElementById("mode-badge").textContent = "GitHub Pages";
-    document.getElementById("source-tag").textContent = "Motor Markowitz JS";
-    saveLocalHistory({
-      id: Math.floor(Math.random() * 900 + 100),
-      created_at: new Date().toISOString().slice(0, 16).replace("T", " "),
-      profile: data.profile.name,
-      source: data.source,
-      expected_return: data.metrics.expected_return,
-      volatility: data.metrics.volatility,
-      sharpe: data.metrics.sharpe,
-      allocations: data.weights,
-    });
-  }
+/* =========================================================
+   INICIALIZAÇÃO
+========================================================= */
 
-  lastExportPayload = data;
-  document.getElementById("kpi-return").textContent = `${(data.metrics.expected_return * 100).toFixed(2)}%`;
-  document.getElementById("kpi-vol").textContent = `${(data.metrics.volatility * 100).toFixed(2)}%`;
-  document.getElementById("kpi-sharpe").textContent = Number(data.metrics.sharpe).toFixed(2);
-  document.getElementById("kpi-dd").textContent = `${(data.metrics.benchmark_drawdown * 100).toFixed(2)}%`;
-
-  chartState = {
-    points: data.frontier_points || [],
-    optPoint: data.metrics,
-    rfRate: rf,
-    bounds: null,
-    hoverIdx: -1,
-    pinnedIdx: -1,
-    coords: [],
-  };
-  renderFrontierCanvas();
-  renderWeights(data.weights, data.profile);
-  await refreshHistory();
-  setLoadingState(false);
-  showToast("Alocação atualizada.");
-});
-
-(async function init() {
+async function initializeApplication() {
   syncPillGlider();
-  setupHoldToConfirm();
+
+  setupProfileSelection();
   setupChartInteractivity();
-  await refreshHistory();
-  document.getElementById("optimize-form").dispatchEvent(new Event("submit"));
-})();
+  setupHoldToConfirm();
+
+  const optimizeForm = getElement("optimize-form");
+
+  if (optimizeForm) {
+    optimizeForm.addEventListener(
+      "submit",
+      runOptimization
+    );
+  }
+
+  const exportJsonButton = getElement("btn-export-json");
+
+  if (exportJsonButton) {
+    exportJsonButton.addEventListener("click", exportJson);
+  }
+
+  const exportCsvButton = getElement("btn-export-csv");
+
+  if (exportCsvButton) {
+    exportCsvButton.addEventListener("click", exportCsv);
+  }
+
+  clearMetrics();
+
+  resetChart();
+
+  setText(
+    "weights-bars",
+    ""
+  );
+
+  const suitabilityBox = getElement("suitability-box");
+
+  if (suitabilityBox) {
+    suitabilityBox.textContent =
+      "Execute uma otimização para visualizar o enquadramento da carteira.";
+  }
+
+  try {
+    availableProfiles = await fetchJson("/api/profiles");
+
+    if (!Array.isArray(availableProfiles)) {
+      throw new Error("Resposta inválida ao consultar os perfis.");
+    }
+
+    setApiStatus(true, "FastAPI conectado");
+
+    const storageLabel = getElement("storage-label");
+
+    if (storageLabel) {
+      storageLabel.textContent = "SQLite · FastAPI";
+    }
+
+    await refreshHistory();
+
+    showToast("WealthLens conectado ao backend.");
+  } catch (error) {
+    console.error("Falha na conexão com a API:", error);
+
+    setApiStatus(false, "API indisponível");
+
+    renderHistory([]);
+
+    const storageLabel = getElement("storage-label");
+
+    if (storageLabel) {
+      storageLabel.textContent = "Backend não conectado";
+    }
+
+    showToast(
+      "Não foi possível conectar ao FastAPI. Inicie o servidor para utilizar a plataforma."
+    );
+  }
+}
+
+document.addEventListener(
+  "DOMContentLoaded",
+  initializeApplication
+);

@@ -38,7 +38,63 @@ INSTRUMENTS: tuple[dict[str, str], ...] = (
     {"symbol": "WMT", "name": "Walmart", "company": "Walmart Inc.", "market": "US", "sector": "Consumo", "currency": "USD", "aliases": "walmart varejo"},
     {"symbol": "TSLA", "name": "Tesla", "company": "Tesla, Inc.", "market": "US", "sector": "Consumo", "currency": "USD", "aliases": "tesla carros elétricos eletricos"},
     {"symbol": "SPY", "name": "SPDR S&P 500 ETF", "company": "State Street Global Advisors", "market": "US", "sector": "ETF", "currency": "USD", "aliases": "s&p 500 sp500 index índice"},
+    {"symbol": "B5P211.SA", "name": "It Now IMA-B5 P2 ETF", "company": "Itaú Asset Management", "market": "B3", "sector": "Renda fixa", "currency": "BRL", "aliases": "tesouro ipca títulos públicos inflação b5p211"},
+    {"symbol": "LFTS11.SA", "name": "Investo Teva Tesouro Selic ETF", "company": "Investo", "market": "B3", "sector": "Renda fixa", "currency": "BRL", "aliases": "tesouro selic pós fixado renda fixa lfts11"},
+    {"symbol": "IMAB11.SA", "name": "It Now ID ETF IMA-B", "company": "Itaú Asset Management", "market": "B3", "sector": "Renda fixa", "currency": "BRL", "aliases": "tesouro ipca títulos públicos inflação imab11"},
+    {"symbol": "BND", "name": "Vanguard Total Bond Market ETF", "company": "Vanguard", "market": "US", "sector": "Renda fixa", "currency": "USD", "aliases": "bonds treasury fixed income títulos"},
+    {"symbol": "SHY", "name": "iShares 1-3 Year Treasury Bond ETF", "company": "BlackRock", "market": "US", "sector": "Renda fixa", "currency": "USD", "aliases": "treasury bonds curto prazo renda fixa"},
+    {"symbol": "AGG", "name": "iShares Core U.S. Aggregate Bond ETF", "company": "BlackRock", "market": "US", "sector": "Renda fixa", "currency": "USD", "aliases": "bonds treasury fixed income títulos"},
 )
+
+REGION_BY_MARKET = {"B3": "Brasil", "US": "Estados Unidos"}
+
+
+def instrument_metadata(symbol: str) -> dict[str, str] | None:
+    normalized = symbol.strip().upper()
+    for instrument in INSTRUMENTS:
+        if instrument["symbol"] == normalized:
+            return {
+                key: value
+                for key, value in {
+                    **instrument,
+                    "region": REGION_BY_MARKET[instrument["market"]],
+                    "asset_class": (
+                        "Renda Fixa"
+                        if instrument["sector"] == "Renda fixa"
+                        else "Renda Variável"
+                    ),
+                }.items()
+                if key != "aliases"
+            }
+    return None
+
+
+def summarize_portfolio(weights: dict[str, float]) -> dict[str, list[dict[str, str | float]]]:
+    region_totals: dict[str, float] = {}
+    class_totals: dict[str, float] = {}
+    sector_totals: dict[str, float] = {}
+    total = sum(max(0.0, float(weight)) for weight in weights.values())
+
+    for symbol, raw_weight in weights.items():
+        weight = max(0.0, float(raw_weight))
+        metadata = instrument_metadata(symbol)
+        if not metadata:
+            region, asset_class, sector = "Não classificado", "Não classificado", "Não classificado"
+        else:
+            region = metadata["region"]
+            asset_class = metadata["asset_class"]
+            sector = metadata["sector"]
+        region_totals[region] = region_totals.get(region, 0.0) + weight
+        class_totals[asset_class] = class_totals.get(asset_class, 0.0) + weight
+        sector_totals[sector] = sector_totals.get(sector, 0.0) + weight
+
+    def rows(totals: dict[str, float]) -> list[dict[str, str | float]]:
+        return [
+            {"name": name, "weight": weight / total if total else 0.0}
+            for name, weight in sorted(totals.items(), key=lambda item: -item[1])
+        ]
+
+    return {"regions": rows(region_totals), "asset_classes": rows(class_totals), "sectors": rows(sector_totals)}
 
 
 def search_instruments(query: str = "", market: str = "B3", limit: int = 40) -> list[dict[str, str]]:
