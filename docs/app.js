@@ -273,6 +273,11 @@ function setupProfileSelection() {
       currentProfile = profileName;
 
       syncPillGlider();
+      if (lastExportPayload?.exposure) {
+        renderSuitability(PROFILES[currentProfile], lastExportPayload.exposure, true);
+      } else {
+        renderSuitabilityPreview(currentProfile);
+      }
     });
   });
 }
@@ -545,7 +550,30 @@ function renderExposure(exposure) {
   renderMarketGlobe(exposure);
 }
 
-function renderSuitability(profile, exposure) {
+function renderSuitabilityPreview(profileName = currentProfile) {
+  const box = getElement("suitability-box");
+  const profile = PROFILES[profileName] || PROFILES.Moderado;
+  if (!box || !profile) return;
+
+  const referenceBar = (label, target) => `
+    <div class="suitability-row">
+      <div class="suitability-row-label"><span>${label}</span><strong>${target.toFixed(0)}% <small>referência</small></strong></div>
+      <div class="suitability-track is-reference" role="img" aria-label="${label}: referência de ${target.toFixed(0)} por cento"><span style="width:${Math.min(100, target).toFixed(1)}%"></span></div>
+    </div>`;
+
+  box.innerHTML = `
+    <div class="suitability-result is-preview">
+      <div class="suitability-result-head"><strong>Diretriz ${escapeHtml(profile.name)}</strong><span>Referência do perfil</span></div>
+      <p>${escapeHtml(profile.description)}</p>
+      ${referenceBar("Renda fixa", Number(profile.target_rf_pct) || 0)}
+      ${referenceBar("Renda variável", Number(profile.target_rv_pct) || 0)}
+      <div class="suitability-preview-note"><strong>Próximo passo</strong><span>Execute a otimização para comparar a carteira calculada com essas referências.</span></div>
+      <small class="suitability-footnote">Parâmetros educativos do protótipo. Esta visualização não substitui o questionário nem a análise de suitability exigidos para atendimento a clientes.</small>
+    </div>
+  `;
+}
+
+function renderSuitability(profile, exposure, isLastResult = false) {
   const box = getElement("suitability-box");
   if (!box) return;
 
@@ -583,6 +611,7 @@ function renderSuitability(profile, exposure) {
   box.innerHTML = `
     <div class="suitability-result ${aligned ? "is-aligned" : "is-review"}">
       <div class="suitability-result-head"><strong>${escapeHtml(name)}</strong><span>${status}</span></div>
+      ${isLastResult ? '<div class="suitability-scope-note">Comparação do último resultado calculado com o perfil selecionado. Execute novamente para aplicar o perfil à otimização atual.</div>' : ""}
       <div class="suitability-guidance">${escapeHtml(guidance)}</div>
       <p>Comparação da carteira calculada com a alocação de referência do perfil.</p>
       ${bar("Renda fixa", actualRf, targetRf)}
@@ -1637,8 +1666,7 @@ async function initializeApplication() {
   const suitabilityBox = getElement("suitability-box");
 
   if (suitabilityBox) {
-    suitabilityBox.textContent =
-      "Execute uma otimização para visualizar o enquadramento da carteira.";
+    renderSuitabilityPreview(currentProfile);
   }
 
   try {
