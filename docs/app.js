@@ -323,7 +323,7 @@ function renderHistory(rows) {
   if (!Array.isArray(rows) || rows.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="8" class="meta-label">
+        <td colspan="9" class="meta-label">
           Nenhuma simulação registrada.
         </td>
       </tr>
@@ -348,6 +348,7 @@ function renderHistory(rows) {
           <td>${formatDate(row.created_at)}</td>
           <td>${escapeHtml(row.profile)}</td>
           <td>${escapeHtml(row.source)}</td>
+          <td>${escapeHtml(row.benchmark_symbol || "—")}</td>
           <td>${formatPercentage(row.expected_return)}</td>
           <td>${formatPercentage(row.volatility)}</td>
           <td>${formatNumber(row.sharpe)}</td>
@@ -1389,8 +1390,9 @@ function setupHoldToConfirm() {
 function validateForm() {
   const tickerInput = getElement("tickers");
   const riskInput = getElement("rf");
+  const benchmarkInput = getElement("benchmark-symbol");
 
-  if (!tickerInput || !riskInput) {
+  if (!tickerInput || !riskInput || !benchmarkInput) {
     throw new Error("Não foi possível localizar os parâmetros da carteira.");
   }
 
@@ -1421,6 +1423,7 @@ function validateForm() {
     tickers,
     riskFreeRate,
     profileName: currentProfile,
+    benchmarkSymbol: benchmarkInput.value,
   };
 }
 
@@ -1481,6 +1484,7 @@ async function runOptimization(event) {
         tickers: parameters.tickers,
         risk_free_rate: parameters.riskFreeRate,
         profile_name: parameters.profileName,
+        benchmark_symbol: parameters.benchmarkSymbol,
       }),
     });
 
@@ -1492,6 +1496,7 @@ async function runOptimization(event) {
 
     setText("mode-badge", "FastAPI + SQLite");
     setMarketDataStatus(null, data.source);
+    setText("benchmark-name", data.benchmark?.name || parameters.benchmarkSymbol);
     setText("frontier-label", data.frontier_estimated ? "Contorno estimado" : "Fronteira eficiente");
 
     setText(

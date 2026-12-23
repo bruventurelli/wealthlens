@@ -62,9 +62,11 @@ def fetch_prices(
                 close = raw["Close"] if "Close" in raw.columns else raw
                 if isinstance(close, pd.Series):
                     close = close.to_frame(name=tickers[0])
-                close = close.dropna(how="all").ffill().dropna()
-                if not close.empty and len(close.columns) >= 2:
-                    return close, "yfinance"
+                close = close.dropna(how="all").ffill()
+                if not close.empty and all(ticker in close.columns for ticker in tickers):
+                    close = close[tickers].dropna(how="any")
+                    if len(close) >= 2:
+                        return close, "yfinance"
         except Exception:
             pass
 

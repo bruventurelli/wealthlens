@@ -176,7 +176,7 @@
               <span class="kpi-symbol">↘</span>
             </div>
             <strong id="kpi-dd">--</strong>
-            <small>Queda máxima do índice de referência</small>
+            <small>Queda máxima do <span id="benchmark-name">Ibovespa</span></small>
             <div class="kpi-accent"></div>
           </article>
 
@@ -211,6 +211,15 @@
                     autocomplete="off"
                   >
                   <small>Separe os códigos dos ativos por vírgulas.</small>
+                </label>
+
+                <label class="field span-full" for="benchmark-symbol">
+                  <span>Índice de referência</span>
+                  <select id="benchmark-symbol" name="benchmark_symbol">
+                    <option value="^BVSP" selected>Ibovespa · Brasil</option>
+                    <option value="^GSPC">S&amp;P 500 · Estados Unidos</option>
+                  </select>
+                  <small>Usado para medir a perda máxima; não entra na otimização dos ativos.</small>
                 </label>
 
                 <label class="field span-full" for="rf">
@@ -399,17 +408,21 @@
               <table>
                 <thead>
                   <tr>
+                    <th>#</th>
                     <th>Data</th>
                     <th>Perfil</th>
+                    <th>Fonte</th>
+                    <th>Referência</th>
                     <th>Retorno</th>
                     <th>Volatilidade</th>
                     <th>Sharpe</th>
+                    <th>Alocação</th>
                   </tr>
                 </thead>
 
                 <tbody id="history-body">
                   <tr>
-                    <td colspan="5" class="empty-table">
+                    <td colspan="9" class="empty-table">
                       Nenhum histórico de otimização disponível.
                     </td>
                   </tr>

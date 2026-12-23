@@ -73,7 +73,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -781,7 +782,8 @@ a:focus-visible {
   font-size: 9px;
 }
 
-input {
+input,
+select {
   width: 100%;
   min-height: 39px;
   padding: 0 11px;
@@ -1630,7 +1632,9 @@ html, body { background: var(--bg-page); }
 .field > span, .field-title { color: #c0cfcc; }
 .field > small, .helper-text { color: #82938f; }
 .field input { border-color: #2d3d40; background: var(--bg-input); color: var(--ink); }
+.field select { border-color: #2d3d40; background: var(--bg-input); color: var(--ink); }
 .field input:focus { border-color: #3b9e7e; box-shadow: 0 0 0 3px rgba(55, 201, 154, .12); }
+.field select:focus { border-color: #3b9e7e; box-shadow: 0 0 0 3px rgba(55, 201, 154, .12); }
 .pill-track { background: #0a1113; border-color: #273538; }
 .pill-btn { color: #91a29f; }
 .pill-btn.is-active { color: #effbf7; }

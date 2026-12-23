@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -39,6 +40,10 @@ class OptimizeRequest(BaseModel):
     )
     risk_free_rate: float = Field(default=0.105, ge=0.0, le=1.0)
     profile_name: str = Field(default="Moderado")
+    benchmark_symbol: Literal["^BVSP", "^GSPC"] = "^BVSP"
+
+
+BENCHMARK_NAMES = {"^BVSP": "Ibovespa", "^GSPC": "S&P 500"}
 
 
 @app.get("/")
@@ -108,9 +113,12 @@ def run_optimization(payload: OptimizeRequest) -> dict:
             detail="Informe pelo menos 2 ativos.",
         )
 
-    prices, source = fetch_prices(tickers)
+    tickers = list(dict.fromkeys(tickers))
+    requested_symbols = list(dict.fromkeys([*tickers, payload.benchmark_symbol]))
+    prices, source = fetch_prices(requested_symbols)
 
-    returns = compute_returns(prices)
+    asset_prices = prices[tickers]
+    returns = compute_returns(asset_prices)
 
     monte_carlo = simulate_monte_carlo(
         returns,
@@ -125,14 +133,8 @@ def run_optimization(payload: OptimizeRequest) -> dict:
         risk_free_rate=payload.risk_free_rate,
     )
 
-    benchmark_column = (
-        "^BVSP"
-        if "^BVSP" in prices.columns
-        else prices.columns[-1]
-    )
-
     benchmark_drawdown = max_drawdown(
-        prices[benchmark_column] / prices[benchmark_column].iloc[0]
+        prices[payload.benchmark_symbol] / prices[payload.benchmark_symbol].iloc[0]
     )
 
     session = get_session()
@@ -154,6 +156,7 @@ def run_optimization(payload: OptimizeRequest) -> dict:
             volatility=float(optimized["volatility"]),
             sharpe_ratio=float(optimized["sharpe"]),
             benchmark_drawdown=float(benchmark_drawdown),
+            benchmark_symbol=payload.benchmark_symbol,
             profile_id=profile.id,
         )
 
@@ -172,6 +175,10 @@ def run_optimization(payload: OptimizeRequest) -> dict:
         return {
             "id": run.id,
             "source": source,
+            "benchmark": {
+                "symbol": payload.benchmark_symbol,
+                "name": BENCHMARK_NAMES[payload.benchmark_symbol],
+            },
             "profile": {
                 "name": profile.name,
                 "description": profile.description,
@@ -217,6 +224,7 @@ def list_history(limit: int = 10) -> list[dict]:
                 "created_at": run.created_at.strftime("%Y-%m-%d %H:%M"),
                 "profile": run.profile.name,
                 "source": run.data_source,
+                "benchmark_symbol": run.benchmark_symbol,
                 "expected_return": run.expected_return,
                 "volatility": run.volatility,
                 "sharpe": run.sharpe_ratio,

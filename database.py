@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, create_engine
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, create_engine, inspect
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
 Base = declarative_base()
@@ -32,6 +32,7 @@ class PortfolioRun(Base):
     volatility = Column(Float, nullable=False)
     sharpe_ratio = Column(Float, nullable=False)
     benchmark_drawdown = Column(Float, nullable=False)
+    benchmark_symbol = Column(String(16), nullable=True)
     profile_id = Column(Integer, ForeignKey("suitability_profiles.id"), nullable=False)
 
     profile = relationship("SuitabilityProfile", back_populates="portfolios")
@@ -56,6 +57,10 @@ class PortfolioAllocation(Base):
 def get_session(db_path: Path = Path("wealthlens.db")):
     engine = create_engine(f"sqlite:///{db_path}", future=True)
     Base.metadata.create_all(engine)
+    portfolio_columns = {column["name"] for column in inspect(engine).get_columns("portfolios")}
+    if "benchmark_symbol" not in portfolio_columns:
+        with engine.begin() as connection:
+            connection.exec_driver_sql("ALTER TABLE portfolios ADD COLUMN benchmark_symbol VARCHAR(16)")
     SessionLocal = sessionmaker(bind=engine, future=True)
     session = SessionLocal()
     seed_profiles(session)
